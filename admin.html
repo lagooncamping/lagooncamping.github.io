@@ -15,7 +15,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anuphan:wght@400;500;600&family=Kanit:wght@500;600&display=swap">
   <link rel="stylesheet" href="css/style.css?v=20261116a">
-  <link rel="stylesheet" href="css/admin.css?v=20261117a">
+  <link rel="stylesheet" href="css/admin.css?v=20261201a">
 </head>
 <body class="admin">
 
@@ -26,6 +26,8 @@
     <h1>หลังบ้าน</h1>
     <p class="muted">สำหรับแอดมินเท่านั้น</p>
     <form id="login-form" novalidate>
+      <label for="admin-name">ชื่อของคุณ (เช่น โบว์)</label>
+      <input id="admin-name" name="adminName" type="text" maxlength="30" autocomplete="nickname" required>
       <label for="pin">ใส่รหัส PIN</label>
       <input id="pin" name="pin" type="password" inputmode="numeric" pattern="[0-9]*" autocomplete="off"
         maxlength="20" required aria-describedby="login-error">
@@ -46,6 +48,17 @@
         <span id="updated" class="muted" aria-live="polite">กำลังโหลด…</span>
         <button type="button" class="small" id="refresh">↻ โหลดใหม่</button>
       </div>
+      <div class="top-row">
+        <span class="me">👤 แอดมิน: <b id="me-name">-</b></span>
+        <button type="button" class="link small" id="change-name">เปลี่ยนชื่อ</button>
+      </div>
+      <form id="name-form" class="name-form" novalidate hidden>
+        <label for="name-input">ใส่ชื่อของคุณ ระบบจะจำว่าใครกดยืนยัน/รับเงิน</label>
+        <div class="name-row">
+          <input id="name-input" type="text" maxlength="30" autocomplete="nickname" required>
+          <button type="submit" class="primary">บันทึกชื่อ</button>
+        </div>
+      </form>
     </header>
 
     <nav class="tabs" aria-label="เมนูหลังบ้าน">
@@ -195,6 +208,6 @@
 
   <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
 
-  <script src="js/admin.js?v=20261117a"></script>
+  <script src="js/admin.js?v=20261201a"></script>
 </body>
 </html>

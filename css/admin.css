@@ -316,3 +316,15 @@ body.admin { font-size: 18px; line-height: 1.6; padding-bottom: 96px; }
 /* ช่องวันที่ 2 ช่องคู่กัน: ไม่ให้ล้นขอบจอมือถือ (ช่องวันที่ของ iPhone/Chrome กว้างเกินคอลัมน์) */
 .two > label { min-width: 0; }
 .form input[type=date] { min-width: 0; max-width: 100%; }
+
+/* ===== ชื่อแอดมิน (1 ธ.ค. 2569) ===== */
+.top .me { font-size: .95rem; }
+.admin .top button.link { color: var(--nav-ink); border: 0; }
+.top .name-form button { background: var(--forest); color: #fff; }
+.name-form { margin: 8px 0 0; padding: 10px 12px; border-radius: 12px; background: var(--surface); color: var(--ink); }
+.name-form label { display: block; font-size: .9rem; margin-bottom: 6px; }
+.name-row { display: flex; gap: 8px; }
+.name-row input { flex: 1; min-width: 0; font-size: 16px; padding: 10px; }
+.bk-log { font-size: .85rem; color: var(--muted); margin: 6px 0 0; }
+.bk-log summary { cursor: pointer; }
+.bk-log ul { margin: 4px 0 0; padding-left: 20px; }

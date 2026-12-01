@@ -76,8 +76,9 @@ function isHouse_(id) {
 
 const HEADERS = ['เวลาที่จอง', 'รหัสการจอง', 'รหัสบ้าน', 'บ้าน', 'เช็กอิน', 'เช็กเอาต์', 'คืน', 'ผู้เข้าพัก',
   'ชื่อ', 'เบอร์โทร', 'หมายเหตุ', 'ยอดรวม (บาท)', 'สถานะ', 'ยอดที่ต้องชำระ (บาท)', 'ชำระภายใน', 'แบบชำระ',
-  'ชำระส่วนที่เหลือ', 'คืนเงิน', 'กางเต็นท์เอง (ท่าน)', 'เช่าเต็นท์ (หลัง)', 'LINE ลูกค้า', 'เช่าเต็นท์เล็ก (หลัง)'];
-const COL = { house: 3, checkin: 5, checkout: 6, status: 13, deadline: 15, balance: 17, refund: 18, line: 21, rentSmall: 22 }; // ลำดับคอลัมน์ (เริ่มที่ 1)
+  'ชำระส่วนที่เหลือ', 'คืนเงิน', 'กางเต็นท์เอง (ท่าน)', 'เช่าเต็นท์ (หลัง)', 'LINE ลูกค้า', 'เช่าเต็นท์เล็ก (หลัง)', 'แอดมินผู้ทำรายการ'];
+// 'แอดมินผู้ทำรายการ' (ช่องที่ 23 · เพิ่ม 1 ธ.ค. 2569) = ประวัติสั้นๆ ว่าแอดมินคนไหนกดอะไร เมื่อไหร่ (ระบบเขียนเอง ล่าสุดอยู่บรรทัดบนสุด)
+const COL = { house: 3, checkin: 5, checkout: 6, status: 13, deadline: 15, balance: 17, refund: 18, line: 21, rentSmall: 22, by: 23 }; // ลำดับคอลัมน์ (เริ่มที่ 1)
 // คอลัมน์ 'เช่าเต็นท์ (หลัง)' (ช่องที่ 20) = เต็นท์เช่าหลังใหญ่ · 'เช่าเต็นท์เล็ก (หลัง)' (ช่องที่ 22) = หลังเล็ก (เพิ่ม 4 ต.ค. 2569)
 // คอลัมน์ 'LINE ลูกค้า' (ช่องที่ 21) = LINE userId ของลูกค้าที่ทักมาพร้อมเลขการจอง (ระบบเติมเอง ห้ามแก้/ห้ามแชร์)
 // ใช้ส่งใบยืนยันเข้า LINE ลูกค้าตอนแอดมินกดยืนยัน · ชีตเก่าที่ยังไม่มีคอลัมน์นี้ใช้ได้ (ระบบเพิ่มหัวคอลัมน์ให้ตอนต้องใช้)
@@ -275,7 +276,7 @@ function readCols_(sh) {
 function ensureCols_(sh) {
   const max = typeof sh.getMaxColumns === 'function' ? sh.getMaxColumns() : HEADERS.length;
   if (max < HEADERS.length) sh.insertColumnsAfter(max, HEADERS.length - max);
-  [COL.line, COL.rentSmall].forEach((c) => {
+  [COL.line, COL.rentSmall, COL.by].forEach((c) => {
     const head = sh.getRange(1, c);
     if (String(head.getValue() || '').trim() === '') head.setValue(HEADERS[c - 1]);
   });
@@ -730,16 +731,57 @@ function adminApi_(d) {
   if (pin.length < 6) return { ok: false, error: 'not_configured' };
   if (d.admin === 'login') return adminLogin_(d, pin);
   if (!adminTokenOk_(d.token, pin)) return { ok: false, error: 'auth' };
+  let out;
   switch (d.admin) {
     case 'list': return adminList_();
-    case 'setStatus': return adminSetStatus_(d);
-    case 'setBalance': return adminSetBalance_(d);
-    case 'setRefund': return adminSetRefund_(d);
-    case 'addBooking': return adminAdd_(d, false); // เหมาลาน = addBooking ที่ส่ง field: true
-    case 'block': return adminAdd_(d, true);
-    case 'editBooking': return adminEdit_(d);
+    case 'setStatus': out = adminSetStatus_(d); break;
+    case 'setBalance': out = adminSetBalance_(d); break;
+    case 'setRefund': out = adminSetRefund_(d); break;
+    case 'addBooking': out = adminAdd_(d, false); break; // เหมาลาน = addBooking ที่ส่ง field: true
+    case 'block': out = adminAdd_(d, true); break;
+    case 'editBooking': out = adminEdit_(d); break;
     default: return { ok: false, error: 'bad_request' };
   }
+  if (out && out.ok) {
+    try { adminLog_(out.id || d.id, logText_(d), d.by); } catch (err) { console.error('บันทึกชื่อแอดมินไม่สำเร็จ'); } // ไม่กระทบรายการที่บันทึกแล้ว
+  }
+  return out;
+}
+
+// ---------- บันทึกว่าแอดมินคนไหนทำอะไร (ช่อง 'แอดมินผู้ทำรายการ') ----------
+const ADMIN_LOG_KEEP = 8; // เก็บไว้กี่บรรทัดล่าสุดต่อการจอง
+
+function logText_(d) {
+  switch (d.admin) {
+    case 'setStatus': return { CONFIRMED: 'ยืนยัน', CANCELLED: 'ยกเลิก', PENDING: 'ตั้งเป็นรอชำระ' }[d.status] || pick_(STATUS, Object.keys(STATUS), d.status) || 'เปลี่ยนสถานะ';
+    case 'setBalance': return { CASH: 'รับเงินสด', TRANSFER: 'รับโอนหน้าเคาน์เตอร์', UNPAID: 'แก้เป็นยังไม่รับเงิน' }[d.value] || 'แก้ช่องรับเงิน';
+    case 'setRefund': return d.done === true ? 'คืนเงินแล้ว' : 'แก้เป็นยังไม่คืนเงิน';
+    case 'addBooking': return d.field === true ? 'เพิ่มเหมาลาน' : 'เพิ่มการจอง';
+    case 'block': return 'ปิดบ้าน';
+    case 'editBooking': return 'แก้ไข';
+    default: return String(d.admin);
+  }
+}
+
+// ชื่อแอดมิน: ตัดช่องว่าง/อักขระแปลก ยาวไม่เกิน 30 ตัว · ไม่ส่งมา = 'ไม่ระบุชื่อ'
+function adminName_(v) {
+  const s = String(v == null ? '' : v).replace(/[\u0000-\u001f<>]/g, '').replace(/\s+/g, ' ').trim().slice(0, 30);
+  return s || 'ไม่ระบุชื่อ';
+}
+
+function adminLog_(id, what, by) {
+  id = String(id || '');
+  if (!id) return;
+  const line = Utilities.formatDate(new Date(), TZ, 'dd/MM HH:mm') + ' ' + what + ' · ' + adminName_(by);
+  adminLocked_((sh) => {
+    ensureCols_(sh);
+    const rows = adminRows_(adminValues_(sh), id);
+    rows.forEach((n) => {
+      const cell = sh.getRange(n, COL.by);
+      const old = String(cell.getValue() || '').split('\n').filter(Boolean);
+      cell.setValue(safe_([line].concat(old).slice(0, ADMIN_LOG_KEEP).join('\n')));
+    });
+  });
 }
 
 // เทียบข้อความแบบใช้เวลาเท่ากันเสมอ (ไม่หยุดตั้งแต่ตัวแรกที่ต่าง)
@@ -849,6 +891,7 @@ function adminList_() {
         tent: Number(r[18]) || 0, rent: Number(r[19]) || 0, rentSmall: Number(r[COL.rentSmall - 1]) || 0,
         createdAt: stamp_(r[0]), blocked: /^BLK/.test(id), field: false,
         lineLinked: String(r[COL.line - 1] || '').trim() !== '', // ลูกค้าทัก LINE พร้อมเลขการจองแล้ว (ไม่ส่ง userId)
+        log: String(r[COL.by - 1] || '').split('\n').filter(Boolean), // แอดมินคนไหนทำอะไร (ล่าสุดก่อน)
         show: !isISO || checkout >= since,
       };
       order.push(id);
@@ -1108,7 +1151,7 @@ function adminEdit_(d) {
     const out = items.map((h) => [
       cell(0), newId, h.id, h.name, f.checkin, f.checkout, f.nights,
       f.guests, safe_(f.name), safe_(f.phone), safe_(f.note), f.total, cell(12), due, cell(14),
-      cell(15), cell(16), cell(17), f.tent || '', f.rent || '', cell(20), f.rentSmall || '',
+      cell(15), cell(16), cell(17), f.tent || '', f.rent || '', cell(20), f.rentSmall || '', cell(22),
     ].slice(0, width));
 
     // เขียนทับแถวเดิมทีละแถว · บ้านเพิ่ม = ต่อท้ายชีต · บ้านลด = ลบแถวที่เกิน (ลบจากล่างขึ้นบน เลขแถวจะได้ไม่เลื่อน)

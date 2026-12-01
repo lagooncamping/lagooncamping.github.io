@@ -129,6 +129,7 @@ async function openAdmin() {
   p.on('pageerror', (e) => p.errors.push(e.message));
   await p.clock.install({ time: NOW });
   await p.goto(`${base}/admin.html`);
+  await p.fill('#admin-name', 'แอดมินทดสอบ');
   await p.fill('#pin', PIN);
   await p.click('#login-form [type=submit]');
   await p.waitForSelector('#app:not([hidden])');
@@ -354,6 +355,33 @@ test('เหมาลาน: แก้ไขได้ (เอาบ้านอ�
   eq(rowsOf(id)[0].total, 30000, 'ราคาเดิม');
   await page.click('[data-tab=calendar]');
   expect(await page.locator('#cal-scroll [data-free-field]').count() > 0, 'ต้องมีแถวเหมาลานในปฏิทิน');
+});
+
+test('ชื่อแอดมิน: บันทึกว่าใครทำอะไร · แก้ไขแล้วประวัติไม่หาย · เครื่องที่ยังไม่ใส่ชื่อกดบันทึกไม่ได้', async () => {
+  const id = test.fieldId;
+  const log = () => sheet.rows.slice(1).filter((r) => r[1] === id).map((r) => String(r[22] || ''));
+  const first = log()[0].split('\n');
+  expect(first.length >= 2, 'ต้องมีประวัติอย่างน้อย 2 บรรทัด (เพิ่ม + แก้): ' + JSON.stringify(first));
+  expect(/^02\/11 10:00 แก้ไข · แอดมินทดสอบ$/.test(first[0]), 'บรรทัดล่าสุดต้องเป็นการแก้ไขของแอดมินทดสอบ: ' + first[0]);
+  expect(first.some((l) => l.includes('เพิ่มเหมาลาน · แอดมินทดสอบ')), 'ต้องจำว่าใครเพิ่มเหมาลาน');
+  // เรียก API ตรงโดยไม่ส่งชื่อ → ยังทำได้ แต่บันทึกว่า ไม่ระบุชื่อ
+  const token = call({ admin: 'login', pin: PIN }).token;
+  eq(call({ admin: 'setBalance', token, id, value: 'CASH' }).ok, true, 'รับเงินสด');
+  expect(log()[0].split('\n')[0].endsWith('รับเงินสด · ไม่ระบุชื่อ'), 'ไม่ส่งชื่อ = ไม่ระบุชื่อ');
+  // การ์ดแสดงชื่อคนทำล่าสุด
+  await reload();
+  await search('งานแต่ง');
+  expect((await card(id).locator('.bk-log').innerText()).includes('รับเงินสด · ไม่ระบุชื่อ'), 'การ์ดต้องแสดงประวัติ');
+  expect((await page.locator('#me-name').innerText()) === 'แอดมินทดสอบ', 'หัวหน้าต้องแสดงชื่อแอดมิน');
+  // ล้างชื่อในเครื่อง → กดปุ่มบนการ์ดแล้วต้องขึ้นช่องใส่ชื่อ ไม่ส่งคำสั่ง
+  await page.evaluate(() => localStorage.removeItem('lagoonAdminName'));
+  await page.reload();
+  await page.waitForFunction(() => /อัปเดตล่าสุด/.test(document.getElementById('updated').textContent));
+  expect(await page.locator('#name-form').isVisible(), 'ยังไม่มีชื่อ ต้องขึ้นช่องใส่ชื่อ');
+  await page.fill('#name-input', 'โบว์');
+  await page.click('#name-form [type=submit]');
+  expect((await page.locator('#me-name').innerText()) === 'โบว์', 'เปลี่ยนชื่อแล้วหัวหน้าต้องเปลี่ยน');
+  expect(await page.evaluate(() => localStorage.getItem('lagoonAdminName')) === 'โบว์', 'ต้องจำชื่อในเครื่อง');
 });
 
 test('หน้าแอดมินไม่มี error ใน console', async () => {

@@ -37,6 +37,7 @@ const ERRORS = {
   tent_booked: 'เหมาลานไม่ได้: ช่วงนี้มีลูกค้าจองเต็นท์อยู่แล้ว',
   field_closed: 'จองเต็นท์ไม่ได้: ช่วงนี้มีคนเหมาลานแล้ว',
   server: 'ระบบมีปัญหา ลองใหม่อีกครั้ง',
+  no_name: 'ใส่ชื่อของคุณที่ด้านบนก่อน แล้วกดใหม่อีกครั้ง',
 };
 const errText = (code) => ERRORS[code] || 'ทำไม่สำเร็จ ลองใหม่อีกครั้ง';
 // รหัสการจองที่ชนกัน (เหมาลาน ↔ เต็นท์) ต่อท้ายข้อความ
@@ -73,6 +74,15 @@ function countdown(s) {
   const m = Math.floor((ms % 3600000) / 60000);
   return `เหลือ ${h ? h + ' ชม. ' : ''}${m} นาที`;
 }
+// ชื่อแอดมินในเครื่องนี้ (ส่งไปกับทุกคำสั่งที่แก้ชีต · Code.gs บันทึกในช่อง 'แอดมินผู้ทำรายการ')
+const NAME_KEY = 'lagoonAdminName';
+let nameMem = '';
+const cleanName = (s) => String(s || '').replace(/[\u0000-\u001f<>]/g, '').replace(/\s+/g, ' ').trim().slice(0, 30);
+const myName = {
+  get() { try { return cleanName(localStorage.getItem(NAME_KEY)) || nameMem; } catch (e) { return nameMem; } },
+  set(v) { nameMem = cleanName(v); try { localStorage.setItem(NAME_KEY, nameMem); } catch (e) { /* ไม่เป็นไร */ } },
+};
+
 const store = {
   get() { try { return JSON.parse(localStorage.getItem(STORE_KEY) || 'null'); } catch (e) { return null; } },
   set(v) { try { v ? localStorage.setItem(STORE_KEY, JSON.stringify(v)) : localStorage.removeItem(STORE_KEY); } catch (e) { /* ไม่เป็นไร */ } },
@@ -99,8 +109,10 @@ const byId = (id) => bookings().find((b) => b.id === id);
 // ส่งแบบไม่ใส่ Content-Type (เป็น text/plain) เหมือน js/booking.js — ไม่ติด CORS
 async function api(action, payload = {}) {
   let out;
+  const by = myName.get();
+  if (action !== 'login' && action !== 'list' && !by) { showNameForm(); return { ok: false, error: 'no_name' }; }
   try {
-    const res = await fetch(API_URL, { method: 'POST', body: JSON.stringify({ admin: action, token: state.token, ...payload }) });
+    const res = await fetch(API_URL, { method: 'POST', body: JSON.stringify({ admin: action, token: state.token, by, ...payload }) });
     out = await res.json();
   } catch (err) {
     return { ok: false, error: 'network' };
@@ -116,7 +128,8 @@ function showLogin(msg = '') {
   $('#login').hidden = false;
   $('#login-error').textContent = msg;
   $('#pin').value = '';
-  $('#pin').focus();
+  $('#admin-name').value = myName.get();
+  (myName.get() ? $('#pin') : $('#admin-name')).focus();
 }
 function logout(msg = '') {
   state.token = '';
@@ -129,7 +142,10 @@ $('#login-form').addEventListener('submit', async (e) => {
   e.preventDefault();
   const pin = $('#pin').value.replace(/\s/g, '');
   const errEl = $('#login-error');
+  const name = cleanName($('#admin-name').value);
+  if (!name) { errEl.textContent = 'กรุณาใส่ชื่อของคุณ'; $('#admin-name').focus(); return; }
   if (!pin) { errEl.textContent = 'กรุณาใส่รหัส PIN'; return; }
+  myName.set(name);
   const btn = e.target.querySelector('button[type=submit]');
   btn.disabled = true;
   btn.textContent = 'กำลังเข้าสู่ระบบ…';
@@ -151,9 +167,33 @@ $('#login-form').addEventListener('submit', async (e) => {
 });
 $('#logout').addEventListener('click', () => logout('ออกจากระบบแล้ว'));
 
+// ชื่อแอดมินบนหัวหน้า + ฟอร์มเปลี่ยนชื่อ (เครื่องที่เคยเข้าไว้ก่อนมีช่องชื่อ จะขึ้นฟอร์มให้ใส่ก่อน)
+function showName() {
+  const n = myName.get();
+  $('#me-name').textContent = n || 'ยังไม่ใส่ชื่อ';
+  if (!n) showNameForm();
+}
+function showNameForm() {
+  const f = $('#name-form');
+  f.hidden = false;
+  $('#name-input').value = myName.get();
+  $('#name-input').focus();
+}
+$('#change-name').addEventListener('click', showNameForm);
+$('#name-form').addEventListener('submit', (e) => {
+  e.preventDefault();
+  const n = cleanName($('#name-input').value);
+  if (!n) { $('#name-input').focus(); return; }
+  myName.set(n);
+  $('#name-form').hidden = true;
+  showName();
+  toast('บันทึกชื่อแล้ว: ' + n);
+});
+
 function startApp() {
   $('#login').hidden = true;
   $('#app').hidden = false;
+  showName();
   setTab(state.tab, false);
   load();
 }
@@ -406,6 +446,7 @@ function card(b) {
     ${who}
     ${b.note ? `<p class="bk-note">📝 ${esc(b.note)}</p>` : ''}
     ${moneyHtml(b)}
+    ${logHtml(b)}
     ${phone.length >= 9 && !b.blocked ? `<a class="btn-call" href="tel:${esc(phone)}">📞 โทร ${esc(b.phone)}</a>` : (b.phone ? `<p>📞 ${esc(b.phone)}</p>` : '')}
     ${msgButtons(b)}
     <p class="edit-row"><button type="button" class="link" data-edit>✏️ ${b.blocked ? 'แก้ช่วงปิดบ้าน' : 'แก้ไขการจอง'}</button></p>
@@ -417,6 +458,13 @@ function card(b) {
     </div>
     <p class="error card-error" role="alert"></p>
   </article>`;
+}
+// ใครทำอะไรล่าสุด (Code.gs ส่ง log มา ล่าสุดก่อน · ระบบเก่าไม่ส่ง = ไม่แสดง)
+function logHtml(b) {
+  const log = Array.isArray(b.log) ? b.log : [];
+  if (!log.length) return '';
+  if (log.length === 1) return `<p class="bk-log">👤 ${esc(log[0])}</p>`;
+  return `<details class="bk-log"><summary>👤 ${esc(log[0])}</summary><ul>${log.slice(1).map((l) => `<li>${esc(l)}</li>`).join('')}</ul></details>`;
 }
 const cards = (list, empty) => (list.length ? list.map(card).join('') : `<p class="empty">${empty}</p>`);
 
