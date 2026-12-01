@@ -335,3 +335,17 @@ body.admin { font-size: 18px; line-height: 1.6; padding-bottom: 96px; }
 .help ol, .help ul { padding-left: 22px; margin: 10px 0 0; }
 .help li { margin: 6px 0; overflow-wrap: anywhere; }
 .help .tip { margin: 10px 0 0; padding: 8px 10px; border-radius: 10px; background: var(--warn-bg); color: var(--warn-ink); }
+/* ===== รายการเสริม (จ่ายเพิ่ม · 1 ธ.ค. 2569) ===== */
+.extras-box { min-width: 0; }
+.extra-add { display: flex; gap: 8px; }
+.extra-add select { flex: 1 1 0; width: 0; min-width: 0; font-size: 16px; padding: 10px; border-radius: 10px; }
+.extra-list { list-style: none; margin: 10px 0 0; padding: 0; display: grid; gap: 10px; }
+.extra-row { min-width: 0; border: 1px solid var(--line); border-radius: 12px; padding: 10px; background: var(--surface); }
+.extra-row .ex-name { width: 100%; box-sizing: border-box; font-size: 16px; padding: 8px; }
+.ex-nums { display: flex; align-items: flex-end; gap: 6px; margin-top: 8px; flex-wrap: wrap; }
+.admin .form .ex-nums label { display: flex; margin: 0; flex-direction: column; font-size: .85rem; color: var(--muted); }
+.admin .form .ex-nums input[type=number] { color: var(--ink); width: 72px; margin: 0; box-sizing: border-box; font-size: 16px; padding: 8px; }
+.ex-nums .ex-x { padding-bottom: 10px; }
+.ex-nums .ex-line { margin-left: auto; padding-bottom: 10px; }
+.ex-nums .ex-del { padding: 6px 12px; }
+.extra-sum { margin: 10px 0 0; }

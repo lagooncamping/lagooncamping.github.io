@@ -384,6 +384,54 @@ test('ชื่อแอดมิน: บันทึกว่าใครทำ
   expect(await page.evaluate(() => localStorage.getItem('lagoonAdminName')) === 'โบว์', 'ต้องจำชื่อในเครื่อง');
 });
 
+test('รายการเสริม: เลือกจากรายการ + พิมพ์เอง · คำนวณเงินรวม · รับเงินแล้วนับค่าเสริมด้วย · แก้เพิ่มทีหลังต้องเก็บเพิ่ม', async () => {
+  await page.click('[data-tab=add]');
+  await page.fill('#add-form [name=checkin]', '2026-11-20');
+  await page.fill('#add-form [name=checkout]', '2026-11-22');
+  await page.dispatchEvent('#add-form [name=checkout]', 'change');
+  await pick('studio');
+  await page.fill('#add-form [name=name]', 'ลูกค้า เสริม');
+  await page.check('#add-form [name=paid][value=deposit]', { force: true });
+  await page.selectOption('#extra-pick', '2'); // เตาปิ้งย่างอันใหญ่ 100
+  await page.click('#extra-add');
+  await page.selectOption('#extra-pick', 'custom');
+  await page.click('#extra-add');
+  const rows = page.locator('#extra-list .extra-row');
+  await rows.nth(1).locator('.ex-name').fill('ฟืน');
+  await rows.nth(1).locator('.ex-price').fill('80');
+  await rows.nth(1).locator('.ex-qty').fill('2');
+  expect((await page.locator('#extra-sum').innerText()).includes('260'), 'รวมรายการเสริม 260');
+  expect((await page.locator('#add-estimate').innerText()).includes('3,260'), 'รวมทั้งหมด 3,000 + 260');
+  await save();
+  const id = sheet.rows[sheet.rows.length - 1][1];
+  const r = sheet.rows.slice(1).find((x) => x[1] === id);
+  eq([r[11], r[16], r[23], r[24]], [3000, 'ยังไม่ชำระ', 'เตาปิ้งย่างอันใหญ่ × 1 @100 = 100\nฟืน × 2 @80 = 160', 0], 'ยอดที่พัก/ช่องรับเงิน/รายการเสริม');
+  const c = card(id);
+  await search('ลูกค้า เสริม');
+  const t = await c.innerText();
+  expect(t.includes('รายการเสริม 260') && t.includes('รวมทั้งหมด 3,260') && t.includes('ยังต้องเก็บอีก 1,760'), 'การ์ด: เสริม 260 · รวม 3,260 · ต้องเก็บ 1,500 + 260: ' + t);
+  // รับเงินสด → ค่าเสริมนับว่ารับแล้ว
+  await c.locator('[data-act=cash]').click();
+  await c.locator('[data-yes]').click();
+  await page.waitForFunction((i) => !document.querySelector(`#v-all #b-${i} [data-yes]`) || document.querySelector(`#v-all #b-${i} .ask`).hidden, id);
+  await search('ลูกค้า เสริม');
+  const r2 = sheet.rows.slice(1).find((x) => x[1] === id);
+  eq([r2[16], r2[24]], ['เงินสด', 260], 'รับเงินสดแล้ว ค่าเสริมรับครบ');
+  // แก้ไข: เพิ่มพัดลม 50 → ต้องเก็บเพิ่มเฉพาะ 50
+  await card(id).locator('[data-edit]').click();
+  expect(await page.locator('#extra-list .extra-row').count() === 2, 'ฟอร์มแก้ต้องมีรายการเดิม 2 รายการ');
+  await page.selectOption('#extra-pick', '4'); // เช่าพัดลม 50
+  await page.click('#extra-add');
+  await save();
+  const r3 = sheet.rows.slice(1).find((x) => x[1] === id);
+  eq([r3[16], r3[24]], ['ยังไม่ชำระ', 260], 'เพิ่มรายการหลังรับเงิน → กลับเป็นยังไม่ชำระ ค่าที่รับแล้วไม่หาย');
+  await search('ลูกค้า เสริม');
+  expect((await card(id).innerText()).includes('ยังต้องเก็บอีก 50 บาท'), 'ต้องเก็บเพิ่มแค่ 50');
+  // ส่งรายการผิดแบบ → ไม่บันทึก
+  const token = call({ admin: 'login', pin: PIN }).token;
+  eq(call({ admin: 'editBooking', token, id, houses: ['studio'], checkin: '2026-11-20', checkout: '2026-11-22', guests: 2, name: 'x', total: 3000, extras: [{ name: '', price: 1, qty: 1 }] }).error, 'bad_extras', 'ชื่อว่าง');
+});
+
 test('หน้าแอดมินไม่มี error ใน console', async () => {
   eq(page.errors, [], 'error');
 });

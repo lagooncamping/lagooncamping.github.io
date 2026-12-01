@@ -76,9 +76,12 @@ function isHouse_(id) {
 
 const HEADERS = ['เวลาที่จอง', 'รหัสการจอง', 'รหัสบ้าน', 'บ้าน', 'เช็กอิน', 'เช็กเอาต์', 'คืน', 'ผู้เข้าพัก',
   'ชื่อ', 'เบอร์โทร', 'หมายเหตุ', 'ยอดรวม (บาท)', 'สถานะ', 'ยอดที่ต้องชำระ (บาท)', 'ชำระภายใน', 'แบบชำระ',
-  'ชำระส่วนที่เหลือ', 'คืนเงิน', 'กางเต็นท์เอง (ท่าน)', 'เช่าเต็นท์ (หลัง)', 'LINE ลูกค้า', 'เช่าเต็นท์เล็ก (หลัง)', 'แอดมินผู้ทำรายการ'];
+  'ชำระส่วนที่เหลือ', 'คืนเงิน', 'กางเต็นท์เอง (ท่าน)', 'เช่าเต็นท์ (หลัง)', 'LINE ลูกค้า', 'เช่าเต็นท์เล็ก (หลัง)', 'แอดมินผู้ทำรายการ',
+  'รายการเสริม', 'ค่าเสริมที่รับแล้ว (บาท)'];
+// 'รายการเสริม' (ช่องที่ 24 · เพิ่ม 1 ธ.ค. 2569) = ของเช่า/บริการที่จ่ายเพิ่ม 1 บรรทัดต่อรายการ เช่น 'เตาปิ้งย่างอันใหญ่ × 1 @100 = 100'
+//   ไม่รวมใน 'ยอดรวม (บาท)' (ค่าที่พัก) · 'ค่าเสริมที่รับแล้ว (บาท)' (ช่องที่ 25) = ระบบเติมเองตอนแอดมินกดรับเงิน
 // 'แอดมินผู้ทำรายการ' (ช่องที่ 23 · เพิ่ม 1 ธ.ค. 2569) = ประวัติสั้นๆ ว่าแอดมินคนไหนกดอะไร เมื่อไหร่ (ระบบเขียนเอง ล่าสุดอยู่บรรทัดบนสุด)
-const COL = { house: 3, checkin: 5, checkout: 6, status: 13, deadline: 15, balance: 17, refund: 18, line: 21, rentSmall: 22, by: 23 }; // ลำดับคอลัมน์ (เริ่มที่ 1)
+const COL = { house: 3, checkin: 5, checkout: 6, status: 13, deadline: 15, balance: 17, refund: 18, line: 21, rentSmall: 22, by: 23, extras: 24, extrasPaid: 25 }; // ลำดับคอลัมน์ (เริ่มที่ 1)
 // คอลัมน์ 'เช่าเต็นท์ (หลัง)' (ช่องที่ 20) = เต็นท์เช่าหลังใหญ่ · 'เช่าเต็นท์เล็ก (หลัง)' (ช่องที่ 22) = หลังเล็ก (เพิ่ม 4 ต.ค. 2569)
 // คอลัมน์ 'LINE ลูกค้า' (ช่องที่ 21) = LINE userId ของลูกค้าที่ทักมาพร้อมเลขการจอง (ระบบเติมเอง ห้ามแก้/ห้ามแชร์)
 // ใช้ส่งใบยืนยันเข้า LINE ลูกค้าตอนแอดมินกดยืนยัน · ชีตเก่าที่ยังไม่มีคอลัมน์นี้ใช้ได้ (ระบบเพิ่มหัวคอลัมน์ให้ตอนต้องใช้)
@@ -276,7 +279,7 @@ function readCols_(sh) {
 function ensureCols_(sh) {
   const max = typeof sh.getMaxColumns === 'function' ? sh.getMaxColumns() : HEADERS.length;
   if (max < HEADERS.length) sh.insertColumnsAfter(max, HEADERS.length - max);
-  [COL.line, COL.rentSmall, COL.by].forEach((c) => {
+  [COL.line, COL.rentSmall, COL.by, COL.extras, COL.extrasPaid].forEach((c) => {
     const head = sh.getRange(1, c);
     if (String(head.getValue() || '').trim() === '') head.setValue(HEADERS[c - 1]);
   });
@@ -769,6 +772,36 @@ function adminName_(v) {
   return s || 'ไม่ระบุชื่อ';
 }
 
+// ---------- รายการเสริม (ของเช่า/บริการที่ลูกค้าจ่ายเพิ่ม) ----------
+const EXTRAS_MAX = 20;
+// จากฟอร์ม [{ name, price, qty }] → { list } หรือ { error }
+function extrasFrom_(v) {
+  if (v === undefined || v === null || v === '') return { list: [] };
+  if (!Array.isArray(v) || v.length > EXTRAS_MAX) return { error: 'bad_extras' };
+  const list = [];
+  for (const x of v) {
+    const name = String((x && x.name) == null ? '' : x.name).replace(/[\u0000-\u001f×@=]/g, ' ').replace(/\s+/g, ' ').trim();
+    const price = Number(x && x.price);
+    const qty = Number(x && x.qty);
+    if (!name || name.length > 60) return { error: 'bad_extras' };
+    if (!(Number.isInteger(price) && price >= 0 && price <= 100000)) return { error: 'bad_extras' };
+    if (!(Number.isInteger(qty) && qty >= 1 && qty <= 100)) return { error: 'bad_extras' };
+    list.push({ name, price, qty });
+  }
+  return { list };
+}
+const extrasSum_ = (list) => list.reduce((s, x) => s + x.price * x.qty, 0);
+function extrasText_(list) {
+  return list.map((x) => x.name + ' × ' + x.qty + ' @' + x.price + ' = ' + x.price * x.qty).join('\n');
+}
+// อ่านกลับจากชีต · บรรทัดที่แอดมินพิมพ์เองในชีตไม่ตรงแบบ = ข้าม
+function extrasParse_(v) {
+  return String(v == null ? '' : v).split('\n').map((l) => {
+    const m = l.trim().replace(/^'/, '').match(/^(.+) × (\d+) @(\d+)(?: = \d+)?$/);
+    return m ? { name: m[1], qty: Number(m[2]), price: Number(m[3]) } : null;
+  }).filter(Boolean);
+}
+
 function adminLog_(id, what, by) {
   id = String(id || '');
   if (!id) return;
@@ -892,6 +925,7 @@ function adminList_() {
         createdAt: stamp_(r[0]), blocked: /^BLK/.test(id), field: false,
         lineLinked: String(r[COL.line - 1] || '').trim() !== '', // ลูกค้าทัก LINE พร้อมเลขการจองแล้ว (ไม่ส่ง userId)
         log: String(r[COL.by - 1] || '').split('\n').filter(Boolean), // แอดมินคนไหนทำอะไร (ล่าสุดก่อน)
+        extras: extrasParse_(r[COL.extras - 1]), extrasPaid: Number(r[COL.extrasPaid - 1]) || 0, // รายการเสริม (จ่ายเพิ่ม)
         show: !isISO || checkout >= since,
       };
       order.push(id);
@@ -969,7 +1003,17 @@ function pushVoucher_(id, userId) {
 function adminSetBalance_(d) {
   const value = pick_(BALANCE, Object.keys(BALANCE), d.value);
   if (!value) return { ok: false, error: 'bad_value' };
-  return adminSetCol_(d.id, COL.balance, value);
+  const id = String(d.id || '');
+  return adminLocked_((sh) => {
+    const values = adminValues_(sh);
+    const rows = adminRows_(values, id);
+    if (!rows.length) return { ok: false, error: 'not_found' };
+    const extras = extrasSum_(extrasParse_(values[rows[0] - 2][COL.extras - 1]));
+    rows.forEach((n) => sh.getRange(n, COL.balance).setValue(value));
+    // รับเงินแล้ว = รับค่ารายการเสริมตอนนั้นครบด้วย · แก้กลับเป็นยังไม่ชำระ = ยังไม่ได้รับค่าเสริม
+    if (extras) rows.forEach((n) => sh.getRange(n, COL.extrasPaid).setValue(value === BALANCE.UNPAID ? 0 : extras));
+    return { ok: true, id, value };
+  });
 }
 
 /** setRefund { id, done: true/false } — โอนคืน 50% (ชำระเต็มจำนวน) หรือคืนเงินกรณีฉุกเฉิน (มัดจำ เจ้าของตัดสินใจเอง) */
@@ -1027,6 +1071,9 @@ function adminFields_(d, block, edit) {
   f.note = String(d.note == null ? '' : d.note).trim();
   if (f.note.length > 500) return { error: 'bad_note' };
   if (!edit) f.note = f.note ? '[แอดมิน] ' + f.note : '[แอดมิน]';
+  const ex = extrasFrom_(d.extras);
+  if (ex.error) return { error: ex.error };
+  f.extras = ex.list;
   f.paid = Object.prototype.hasOwnProperty.call(ADMIN_PAID, d.paid) ? d.paid : 'none';
   if (f.field && (d.total === undefined || d.total === null || d.total === '')) return { error: 'need_total' }; // เหมาลาน: ราคาตกลงรายกรณี
   if (d.total !== undefined && d.total !== null && d.total !== '') {
@@ -1100,11 +1147,12 @@ function adminAdd_(d, block) {
     const now = new Date();
     const id = newId_(values, block);
     const items = rowItems_(f);
-    const extra = smallCols_(sh, f.rentSmall);
+    const extras = f.extras || [];
+    const extra = extras.length ? (ensureCols_(sh), ['', f.rentSmall || '', '', extrasText_(extras), 0]) : smallCols_(sh, f.rentSmall);
     const rows = items.map((h) => [
       Utilities.formatDate(now, TZ, 'yyyy-MM-dd HH:mm'), id, h.id, h.name, f.checkin, f.checkout, f.nights,
       f.guests, safe_(f.name), safe_(f.phone), safe_(f.note), f.total, STATUS.CONFIRMED, due, '',
-      block ? '' : ADMIN_PAID[f.paid], !block && f.paid !== 'full' ? BALANCE.UNPAID : '', '', f.tent || '', f.rent || '',
+      block ? '' : ADMIN_PAID[f.paid], !block && (f.paid !== 'full' || extras.length) ? BALANCE.UNPAID : '', '', f.tent || '', f.rent || '',
     ].concat(extra));
     sh.getRange(sh.getLastRow() + 1, 1, rows.length, rows[0].length).setValues(rows);
     return { ok: true, id, total: f.total, due };
@@ -1144,14 +1192,22 @@ function adminEdit_(d) {
 
     // แถวที่แอดมินพิมพ์เองในชีต (ไม่มีรหัส) → ให้รหัสใหม่ ไม่งั้นแถวที่เพิ่มจะกลายเป็นคนละการจอง
     const newId = /^ROW/.test(id) ? newId_(values, block) : id;
-    if (f.rentSmall) ensureCols_(sh);
+    const extras = f.extras || [];
+    if (f.rentSmall || extras.length) ensureCols_(sh);
     const width = Math.max(20, readCols_(sh));
+    // ช่องรับเงิน: เพิ่มรายการเสริมที่ยังไม่ได้เก็บ → กลับเป็น 'ยังไม่ชำระ' (ค่าที่ได้รับแล้วเก็บไว้ในช่อง 25 ไม่หาย)
     const cell = (i) => (old[i] === undefined || old[i] === null ? '' : old[i]);
+    const extrasPaid = Number(old[COL.extrasPaid - 1]) || 0;
+    const balance = block ? cell(16) : extrasSum_(extras) > extrasPaid ? BALANCE.UNPAID : cell(16);
+    // เคยรับส่วนที่เหลือแล้ว (เงินสด/โอน) แต่เพิ่มรายการเสริม → ค่าที่พักถือว่าจ่ายครบ (ยอดที่ชำระ = ยอดรวม) เหลือเก็บแค่ค่าเสริม
+    const roomPaid = !block && balance === BALANCE.UNPAID && (cell(16) === BALANCE.CASH || cell(16) === BALANCE.TRANSFER);
+    if (roomPaid) due = f.total;
     const items = rowItems_(f);
     const out = items.map((h) => [
       cell(0), newId, h.id, h.name, f.checkin, f.checkout, f.nights,
       f.guests, safe_(f.name), safe_(f.phone), safe_(f.note), f.total, cell(12), due, cell(14),
-      cell(15), cell(16), cell(17), f.tent || '', f.rent || '', cell(20), f.rentSmall || '', cell(22),
+      cell(15), balance, cell(17), f.tent || '', f.rent || '', cell(20), f.rentSmall || '', cell(22),
+      block ? cell(23) : extrasText_(extras), extrasPaid || '',
     ].slice(0, width));
 
     // เขียนทับแถวเดิมทีละแถว · บ้านเพิ่ม = ต่อท้ายชีต · บ้านลด = ลบแถวที่เกิน (ลบจากล่างขึ้นบน เลขแถวจะได้ไม่เลื่อน)

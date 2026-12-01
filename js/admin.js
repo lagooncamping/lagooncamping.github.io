@@ -38,6 +38,7 @@ const ERRORS = {
   field_closed: 'จองเต็นท์ไม่ได้: ช่วงนี้มีคนเหมาลานแล้ว',
   server: 'ระบบมีปัญหา ลองใหม่อีกครั้ง',
   no_name: 'ใส่ชื่อของคุณที่ด้านบนก่อน แล้วกดใหม่อีกครั้ง',
+  bad_extras: 'รายการเสริมไม่ถูกต้อง (ต้องมีชื่อ ราคาเป็นตัวเลขเต็ม จำนวน 1–100)',
 };
 const errText = (code) => ERRORS[code] || 'ทำไม่สำเร็จ ลองใหม่อีกครั้ง';
 // รหัสการจองที่ชนกัน (เหมาลาน ↔ เต็นท์) ต่อท้ายข้อความ
@@ -93,6 +94,7 @@ const state = {
   token: '', data: null, tab: 'today', loading: false, loadedAt: 0,
   today: bangkokToday(), focus: '', addHouses: new Set(), blockHouses: new Set(),
   editId: '', // กำลังแก้การจองรหัสนี้ในฟอร์ม (ว่าง = เพิ่มการจองใหม่)
+  extras: [], // รายการเสริมในฟอร์ม [{ name, price, qty }]
 };
 const bookings = () => (state.data ? state.data.bookings : []);
 const houseIds = () => HOUSE_ORDER.filter((h) => state.data && state.data.houses[h]);
@@ -284,7 +286,12 @@ const paidSomething = (b) => (b.payType === PAY_FULL || /มัดจำ/.test(b
 // เงินที่ยังต้องเก็บจากแขก (เหมือนบรรทัด "ยังต้องเก็บอีก" บนการ์ด)
 const refundAmount = (b) => Math.floor((Number(b.total) || 0) / 2);
 const fullRefund = (b) => b.payType === PAY_FULL && paidSomething(b);
-const owed = (b) => (!b.blocked && b.status === ST.CONFIRMED && b.balance === BAL.UNPAID ? remaining(b) : 0);
+// รายการเสริม (จ่ายเพิ่ม · แยกจากค่าที่พัก) · Code.gs ตั้ง 'ยังไม่ชำระ' ให้เองเมื่อมีค่าเสริมที่ยังไม่ได้เก็บ
+const extrasList = (b) => (Array.isArray(b.extras) ? b.extras : []);
+const extrasTotal = (b) => extrasList(b).reduce((s, x) => s + (Number(x.price) || 0) * (Number(x.qty) || 0), 0);
+const extrasDue = (b) => Math.max(0, extrasTotal(b) - (Number(b.extrasPaid) || 0));
+const owed = (b) => (!b.blocked && b.status === ST.CONFIRMED && b.balance === BAL.UNPAID ? remaining(b) + extrasDue(b) : 0);
+const extraLine = (x) => `${x.name} × ${x.qty} = ${baht(x.price * x.qty)} บาท`;
 
 // ---------- ข้อความส่งลูกค้าทาง LINE ----------
 // ข้อมูลร้านทั้งหมดมาจากหน้าเว็บ (booking.html / stay.html) — ห้ามแต่งเพิ่ม
@@ -318,6 +325,7 @@ function messageFor(b) {
     `วันออก: ${msgDate(b.checkout)} (${b.nights} คืน)`,
   ];
   if (people(b)) stay.push(`จำนวน: ${people(b)} ท่าน`);
+  if (extrasList(b).length) stay.push(`รายการเสริม: ${extrasList(b).map(extraLine).join(' · ')}`);
   const due = owed(b);
   const payLine = due ? (Number(b.due) > 0
     ? `ชำระแล้ว ${baht(b.due)} บาท · ส่วนที่เหลือ ${baht(due)} บาท ชำระวันเช็กอิน (${SHOP.payLater})`
@@ -383,8 +391,13 @@ function moneyHtml(b) {
   } else if (b.status === ST.EXPIRED) {
     lines.push(`ไม่ได้โอนภายในเวลา · ยอดที่ต้องโอน ${baht(b.due)} บาท (${esc(b.payType || '-')})`);
   } else {
-    lines.push(`ยอดรวม <b>${baht(b.total)} บาท</b>${b.payType ? ' · ' + esc(b.payType) : ''}`);
-    if (b.balance === BAL.UNPAID) lines.push(`<b class="warn">ยังต้องเก็บอีก ${baht(remaining(b))} บาท</b>${b.due ? ` (จ่ายแล้ว ${baht(b.due)})` : ''}`);
+    const ex = extrasTotal(b);
+    lines.push(`${ex ? 'ค่าที่พัก' : 'ยอดรวม'} <b>${baht(b.total)} บาท</b>${b.payType ? ' · ' + esc(b.payType) : ''}`);
+    if (ex) {
+      lines.push(`➕ รายการเสริม ${baht(ex)} บาท<br><small>${extrasList(b).map((x) => esc(extraLine(x))).join('<br>')}</small>`);
+      lines.push(`รวมทั้งหมด <b>${baht(Number(b.total) + ex)} บาท</b>`);
+    }
+    if (b.balance === BAL.UNPAID) lines.push(`<b class="warn">ยังต้องเก็บอีก ${baht(owed(b))} บาท</b>${b.due ? ` (จ่ายแล้ว ${baht(Number(b.due) + (Number(b.extrasPaid) || 0))})` : ''}`);
     else if (b.balance) lines.push(`<b class="ok">✓ เก็บส่วนที่เหลือแล้ว (${esc(b.balance)})</b>`);
     else if (b.payType === PAY_FULL) lines.push('<b class="ok">✓ จ่ายครบแล้ว</b>');
   }
@@ -404,8 +417,8 @@ function actionsFor(b) {
     a.push(['cancel', 'ยกเลิก', 'ยกเลิกการจองนี้ใช่ไหม? บ้านจะว่างให้คนอื่นจองได้', 'danger']);
   } else if (b.status === ST.CONFIRMED) {
     if (b.balance === BAL.UNPAID) {
-      a.push(['cash', 'รับเงินสด', `ได้รับเงินสด ${baht(remaining(b))} บาทแล้ว ใช่ไหม?`, 'primary']);
-      a.push(['transfer', 'รับโอน', `ได้รับเงินโอน ${baht(remaining(b))} บาทแล้ว ใช่ไหม?`, 'primary']);
+      a.push(['cash', 'รับเงินสด', `ได้รับเงินสด ${baht(owed(b))} บาทแล้ว ใช่ไหม?`, 'primary']);
+      a.push(['transfer', 'รับโอน', `ได้รับเงินโอน ${baht(owed(b))} บาทแล้ว ใช่ไหม?`, 'primary']);
     } else if (b.balance === BAL.CASH || b.balance === BAL.TRANSFER) {
       a.push(['unpaid', 'แก้: ยังไม่ได้รับเงิน', 'เปลี่ยนกลับเป็น “ยังไม่ได้รับเงินส่วนที่เหลือ” ใช่ไหม?', 'link']);
     }
@@ -659,7 +672,6 @@ function renderToday() {
         : '✓ ไม่มีเงินต้องเก็บวันนี้'}</p>
       <h3>เตรียมงาน${clean.length ? ` <span class="clean-count">· ทำความสะอาดแล้ว <b>${cleanDoneN}/${clean.length}</b></span>` : ''}</h3>
       ${cleanItems.length + prep.length ? `<ul class="prep">${cleanItems.join('')}${prep.map((p) => `<li>${p}</li>`).join('')}</ul>` : '<p class="muted">ไม่มีงานต้องเตรียม</p>'}
-      ${clean.length ? '<p class="clean-note">ปุ่ม “ทำความสะอาดแล้ว” บันทึกไว้ในเครื่องนี้เท่านั้น</p>' : ''}
     </div>
     <h2 class="sub">เข้าพักวันนี้ (${arrive.length})</h2>${cards(arrive, 'ไม่มีคนเข้าพักวันนี้')}
     <h2 class="sub">พักต่อคืนนี้ (${stay.length})</h2>${cards(stay, 'ไม่มี')}
@@ -684,7 +696,7 @@ function renderPending() {
     .sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1));
   $('#pending-body').innerHTML = cards(pending, 'ไม่มีการจองที่รอชำระเงิน 👍')
     + (late.length ? `<h2 class="sub">หมดเวลาแล้ว ยังไม่ได้รับเงิน (${late.length})</h2>
-      <p class="hint">ถ้าลูกค้าโอนมาช้า กด “ได้รับเงินแล้ว ยืนยัน” ได้ (ถ้าบ้านยังว่าง)</p>${cards(late, '')}` : '');
+${cards(late, '')}` : '');
 }
 
 // ---------- แท็บ "กำลังจะมา" ----------
@@ -808,10 +820,9 @@ const intVal = (name) => Math.max(0, Math.floor(Number(F(name).value)) || 0);
 function setFormMode(mode, b) {
   addForm.dataset.mode = mode;
   $('#h-add').textContent = mode === 'add' ? 'เพิ่มการจอง' : mode === 'block' ? 'แก้ช่วงปิดบ้าน' : 'แก้ไขการจอง';
-  $('#add-hint').textContent = mode === 'add'
-    ? 'สำหรับลูกค้าที่โทร/ทัก LINE หรือมาถึงหน้ารีสอร์ท · บันทึกแล้วเป็น “ยืนยันแล้ว” ทันที'
-    : `รหัส ${b.id} · ${b.blocked ? 'ปิดบ้าน' : b.status} — สถานะและการรับเงินไม่เปลี่ยน (ใช้ปุ่มบนการ์ดเหมือนเดิม) · ระบบไม่ส่งข้อความหาลูกค้าเอง`;
-  $('#note-label').textContent = mode === 'block' ? 'เหตุผลที่ปิด' : 'หมายเหตุ';
+  $('#add-hint').hidden = mode === 'add';
+  $('#add-hint').textContent = mode === 'add' ? '' : `รหัส ${b.id} · ${b.blocked ? 'ปิดบ้าน' : b.status}`;
+  $('#note-label').textContent = mode === 'block' ? 'เหตุผลที่ปิด' : 'หมายเหตุ (ไม่คิดเงิน)';
   addForm.querySelector('[type=submit]').textContent = mode === 'add' ? 'บันทึกการจอง' : 'บันทึกการแก้ไข';
   setKind(b && b.field ? 'field' : 'normal');
 }
@@ -825,8 +836,8 @@ function setKind(kind) {
   F('guests').max = field ? 2000 : 30;
   $('#guests-label').textContent = field ? 'จำนวนแขกในงาน (โดยประมาณ)' : 'คนพักในบ้าน (ท่าน)';
   $('#name-label').textContent = field ? 'ชื่อลูกค้า / เจ้าภาพงาน' : 'ชื่อลูกค้า';
-  $('#total-label').textContent = field ? 'ราคาเหมาที่ตกลงกับลูกค้า (บาท) — ต้องใส่'
-    : mode === 'add' ? 'ยอดรวม (บาท) — เว้นว่าง = ใช้ราคาตามระบบ' : 'ยอดรวม (บาท)';
+  $('#total-label').textContent = field ? 'ราคาเหมา (ต้องใส่)'
+    : mode === 'add' ? 'ยอดรวม (เว้นว่าง = ราคาระบบ)' : 'ยอดรวม (บาท)';
   if (field) { F('tentGuests').value = 0; F('tentRentals').value = 0; F('tentRentalsSmall').value = 0; }
   if (state.data) refreshAdd();
 }
@@ -859,6 +870,8 @@ function openAdd(prefill = {}) {
   // ล้างของเดิมใน Set ตัวเดิม (ห้ามสร้าง Set ใหม่: ปุ่มเลือกบ้านผูกกับ Set ตัวนี้ไว้ตั้งแต่เปิดหน้า)
   state.addHouses.clear();
   if (prefill.house) state.addHouses.add(prefill.house);
+  state.extras = [];
+  renderExtras();
   F('checkin').value = prefill.checkin || state.today;
   F('checkout').value = prefill.checkout || addDays(state.today, 1);
   F('guests').value = prefill.house && state.data ? state.data.houses[prefill.house].guests : 2;
@@ -884,6 +897,8 @@ function openEdit(id) {
   F('name').value = b.name || '';
   F('phone').value = b.phone || '';
   F('note').value = b.note || '';
+  state.extras = extrasList(b).map((x) => ({ name: x.name, price: Number(x.price) || 0, qty: Number(x.qty) || 1 }));
+  renderExtras();
   F('total').value = b.blocked ? '' : String(Number(b.total) || 0);
   $('#add-error').textContent = '';
   setTab('add');
@@ -924,6 +939,89 @@ function estimate() {
     + intVal('tentRentalsSmall') * (state.data.tentRentSmall || 1000); // 1000 = ราคาเต็นท์เล็ก (เผื่อ Code.gs ยังเป็นเวอร์ชันเก่า)
   return { n, total: per * n };
 }
+// ---------- รายการเสริมในฟอร์ม ----------
+// ราคาจาก AIOS 02-Lagoon/ข้อมูลรีสอร์ท.md (ภูมิ/พ่อยืนยัน ต.ค. 2569) · แก้ราคาในฟอร์มได้ทุกครั้ง
+const EXTRA_PRESETS = [
+  ['เพิ่มคนในบ้านพัก (ที่นอนปิกนิก) ต่อคน', 300],
+  ['สัตว์เลี้ยงนอนบ้านพัก ต่อหลัง/คืน', 100],
+  ['เตาปิ้งย่างอันใหญ่', 100],
+  ['เตาปิ้งย่างอันเล็ก', 50],
+  ['เช่าพัดลม ต่อคืน', 50],
+  ['ชุดเครื่องนอน', 200],
+  ['สายพ่วงไฟ', 50],
+  ['เครื่องครัวไฟฟ้า (เหมา) ต่อเต็นท์', 100],
+  ['แอร์ที่นำมาเอง (ลานเต็นท์) ต่อเครื่อง', 200],
+  ['ทาร์ปด้านข้าง', 100],
+  ['เรือแคนู (ลูกค้าลานเต็นท์) ลำ/ชั่วโมง', 100],
+];
+$('#extra-pick').innerHTML = EXTRA_PRESETS.map(([n, p], i) => `<option value="${i}">${esc(n)} · ${baht(p)} บาท</option>`).join('')
+  + '<option value="custom">อื่นๆ (พิมพ์ชื่อและราคาเอง)</option>';
+const extrasSumForm = () => state.extras.reduce((s, x) => s + (Math.floor(Number(x.price)) || 0) * (Math.floor(Number(x.qty)) || 0), 0);
+function renderExtras() {
+  $('#extra-list').innerHTML = state.extras.map((x, i) => `
+    <li class="extra-row" data-i="${i}">
+      <input type="text" class="ex-name" value="${esc(x.name)}" maxlength="60" placeholder="ชื่อรายการ" aria-label="ชื่อรายการเสริม">
+      <div class="ex-nums">
+        <label>ราคา<input type="number" class="ex-price" value="${esc(x.price)}" min="0" max="100000" inputmode="numeric"></label>
+        <span class="ex-x">×</span>
+        <label>จำนวน<input type="number" class="ex-qty" value="${esc(x.qty)}" min="1" max="100" inputmode="numeric"></label>
+        <b class="ex-line">${baht((Math.floor(Number(x.price)) || 0) * (Math.floor(Number(x.qty)) || 0))}</b>
+        <button type="button" class="ex-del" aria-label="ลบรายการนี้">✕</button>
+      </div>
+    </li>`).join('');
+  updateExtrasSum();
+}
+function updateExtrasSum() {
+  const sum = extrasSumForm();
+  $('#extra-sum').innerHTML = state.extras.length ? `รวม <b>${baht(sum)} บาท</b>` : '';
+}
+$('#extra-add').addEventListener('click', () => {
+  const v = $('#extra-pick').value;
+  const p = v === 'custom' ? ['', 0] : EXTRA_PRESETS[Number(v)];
+  state.extras.push({ name: p[0], price: p[1], qty: 1 });
+  renderExtras();
+  updateEstimate();
+  const rows = $('#extra-list').querySelectorAll('.extra-row');
+  const last = rows[rows.length - 1];
+  (v === 'custom' ? last.querySelector('.ex-name') : last.querySelector('.ex-qty')).focus();
+});
+$('#extra-list').addEventListener('input', (e) => {
+  const li = e.target.closest('.extra-row');
+  if (!li) return;
+  const x = state.extras[Number(li.dataset.i)];
+  if (e.target.classList.contains('ex-name')) x.name = e.target.value;
+  if (e.target.classList.contains('ex-price')) x.price = e.target.value;
+  if (e.target.classList.contains('ex-qty')) x.qty = e.target.value;
+  li.querySelector('.ex-line').textContent = baht((Math.floor(Number(x.price)) || 0) * (Math.floor(Number(x.qty)) || 0));
+  updateExtrasSum();
+  updateEstimate();
+});
+$('#extra-list').addEventListener('click', (e) => {
+  const li = e.target.closest('.ex-del') && e.target.closest('.extra-row');
+  if (!li) return;
+  state.extras.splice(Number(li.dataset.i), 1);
+  renderExtras();
+  updateEstimate();
+});
+// ส่งให้ Code.gs: ตัดแถวว่าง (ไม่มีชื่อและราคา 0) · ผิดแบบ = คืน null ให้ฟอร์มเตือน
+function extrasPayload() {
+  const out = [];
+  for (const x of state.extras) {
+    const name = String(x.name || '').trim();
+    const price = Number(x.price);
+    const qty = Number(x.qty);
+    if (!name && !price) continue;
+    if (!name || !Number.isInteger(price) || price < 0 || !Number.isInteger(qty) || qty < 1 || qty > 100) return null;
+    out.push({ name, price, qty });
+  }
+  return out;
+}
+// บรรทัดท้ายสรุปเงินในฟอร์ม: ค่าที่พัก + รายการเสริม
+function extrasEstimate(sum) {
+  const ex = extrasSumForm();
+  return ex ? `<br>➕ รายการเสริม ${baht(ex)} · รวมทั้งหมด <b>${baht(sum + ex)} บาท</b>` : '';
+}
+
 function updateEstimate() {
   updateFieldWarn();
   const { n, total } = estimate();
@@ -940,7 +1038,8 @@ function updateEstimate() {
     const paidNow = b ? Number(b.due) || 0 : paid === 'none' ? 0 : paid === 'deposit' ? dep : sum;
     $('#add-estimate').innerHTML = `🎪 ราคาเหมาลานตกลงเป็นรายกรณี${total ? ` · ราคาบ้านที่เลือกตามปกติ ${baht(total)} บาท (ไว้ดูประกอบ)` : ''}<br>`
       + (typed === '' ? '<b class="warn">ยังไม่ได้ใส่ราคาเหมา</b>'
-        : `ยอดรวม <b>${baht(sum)} บาท</b> · จ่ายแล้ว ${baht(paidNow)} บาท · ต้องเก็บเพิ่ม ${baht(Math.max(0, sum - paidNow))} บาท`);
+        : `ยอดรวม <b>${baht(sum)} บาท</b> · จ่ายแล้ว ${baht(paidNow)} บาท · ต้องเก็บเพิ่ม ${baht(Math.max(0, sum - paidNow))} บาท`)
+      + extrasEstimate(sum);
     return;
   }
   if (b) {
@@ -950,14 +1049,16 @@ function updateEstimate() {
     $('#add-estimate').innerHTML = `ราคาตามระบบ: <b>${baht(total)} บาท</b> · ยอดรวมที่จะบันทึก: <b>${baht(sum)} บาท</b><br>`
       + (b.status === ST.PENDING && b.payType
         ? `ลูกค้าต้องโอน ${baht(due)} บาท (${esc(b.payType)})${due !== paidNow ? ` · เดิม ${baht(paidNow)} บาท` : ''}`
-        : `จ่ายมาแล้ว ${baht(paidNow)} บาท · ส่วนที่เหลือ ${baht(Math.max(0, sum - paidNow))} บาท`);
+        : `จ่ายมาแล้ว ${baht(paidNow)} บาท · ส่วนที่เหลือ ${baht(Math.max(0, sum - paidNow))} บาท`)
+      + extrasEstimate(sum);
     return;
   }
   $('#add-estimate').innerHTML = `ราคาตามระบบ: <b>${baht(total)} บาท</b>`
     + (typed !== '' ? ` · ใช้ยอดที่แก้: <b>${baht(sum)} บาท</b>` : '')
     + '<br>' + (paid === 'none' ? `ต้องเก็บเงินทั้งหมด ${baht(sum)} บาท`
       : paid === 'deposit' ? `มัดจำ ${baht(dep)} บาท · ต้องเก็บเพิ่มวันเข้าพัก ${baht(sum - dep)} บาท`
-        : 'จ่ายครบแล้ว ไม่ต้องเก็บเพิ่ม');
+        : 'จ่ายครบแล้ว ไม่ต้องเก็บเพิ่ม')
+    + extrasEstimate(sum);
 }
 bindPicks('#add-houses', state.addHouses, updateEstimate);
 ['checkin', 'checkout'].forEach((n) => F(n).addEventListener('change', () => {
@@ -999,6 +1100,8 @@ addForm.addEventListener('submit', async (e) => {
   const warn = editing && !isActive(editing) ? '' : fieldWarnText(checkin, checkout, state.editId);
   if (warn) { errEl.textContent = warn; return; }
   const guests = houses.length || field ? intVal('guests') : 0;
+  const extras = extrasPayload();
+  if (!extras) { errEl.textContent = ERRORS.bad_extras; $('#extras-box').scrollIntoView({ block: 'center' }); return; }
   if (editing) {
     saveEdit(editing, {
       houses, checkin, checkout, field,
@@ -1009,6 +1112,7 @@ addForm.addEventListener('submit', async (e) => {
       name,
       phone: F('phone').value.trim(),
       note: F('note').value.trim(),
+      extras,
       total: typed === '' ? estimate().total : Number(typed),
     });
     return;
@@ -1027,6 +1131,7 @@ addForm.addEventListener('submit', async (e) => {
     phone: F('phone').value.trim(),
     note: F('note').value.trim(),
     paid: addForm.querySelector('[name=paid]:checked').value,
+    extras,
     total: typed === '' ? '' : Number(typed),
   });
   btn.disabled = false;
@@ -1044,6 +1149,8 @@ addForm.addEventListener('submit', async (e) => {
   toast(`บันทึกการจองแล้ว (รหัส ${out.id})`);
   state.addHouses.clear();
   addForm.reset();
+  state.extras = [];
+  renderExtras();
   state.focus = out.id;
   await load();
 });
@@ -1070,6 +1177,8 @@ async function saveEdit(b, payload) {
   toast(b.blocked ? 'แก้ช่วงปิดบ้านแล้ว' : 'บันทึกการแก้ไขแล้ว');
   state.addHouses.clear();
   addForm.reset();
+  state.extras = [];
+  renderExtras();
   state.editId = '';
   setFormMode('add');
   state.focus = out.id;

@@ -15,7 +15,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anuphan:wght@400;500;600&family=Kanit:wght@500;600&display=swap">
   <link rel="stylesheet" href="css/style.css?v=20261116a">
-  <link rel="stylesheet" href="css/admin.css?v=20261201a">
+  <link rel="stylesheet" href="css/admin.css?v=20261201b">
 </head>
 <body class="admin">
 
@@ -81,7 +81,7 @@
 
       <section id="v-pending" class="view" hidden aria-labelledby="h-pending">
         <h1 id="h-pending">รอชำระเงิน</h1>
-        <p class="hint">ลูกค้าจองจากหน้าเว็บแล้ว ยังไม่ได้รับเงิน — เช็กสลิปใน LINE ก่อนกด “ได้รับเงินแล้ว”</p>
+        <p class="hint">เช็กสลิปก่อนกดยืนยัน</p>
         <div id="pending-body"></div>
       </section>
 
@@ -92,7 +92,7 @@
 
       <section id="v-calendar" class="view" hidden aria-labelledby="h-calendar">
         <h1 id="h-calendar">ปฏิทิน 30 วัน</h1>
-        <p class="hint">กดช่องว่างเพื่อเพิ่มการจอง · กดช่องที่มีสีเพื่อดูการจอง · เลื่อนซ้ายขวาเพื่อดูวันอื่น</p>
+        <p class="hint">กดช่องว่าง = จอง · กดช่องสี = ดู</p>
         <ul class="legend">
           <li><i class="c-free"></i>ว่าง</li>
           <li><i class="c-booked"></i>จองแล้ว</li>
@@ -128,13 +128,12 @@
         <label class="search">ค้นหาชื่อ เบอร์ หรือรหัส
           <input type="search" id="search" autocomplete="off" placeholder="เช่น สมชาย หรือ 0812">
         </label>
-        <p class="hint">แสดงการจองตั้งแต่ 60 วันที่แล้ว ล่าสุดอยู่บน</p>
         <div id="all-body"></div>
       </section>
 
       <section id="v-add" class="view" hidden aria-labelledby="h-add">
         <h1 id="h-add">เพิ่มการจอง</h1>
-        <p class="hint" id="add-hint">สำหรับลูกค้าที่โทร/ทัก LINE หรือมาถึงหน้ารีสอร์ท · บันทึกแล้วเป็น “ยืนยันแล้ว” ทันที</p>
+        <p class="hint" id="add-hint" hidden></p>
         <form id="add-form" class="form" data-mode="add" data-kind="normal" novalidate>
           <!-- แบบการจอง: ปกติ / เหมาลาน (เหมาลานจองได้จากหลังบ้านเท่านั้น ไม่มีในหน้าจองลูกค้า) -->
           <fieldset class="not-block kind">
@@ -144,7 +143,7 @@
               <label><input type="radio" name="kind" value="field"><span>🎪 เหมาลาน<small>งานแต่ง / กลุ่มใหญ่</small></span></label>
             </div>
           </fieldset>
-          <p class="field-info only-field">เหมาลาน = ปิดลานกางเต็นท์ทั้งลานในคืนที่เลือก ลูกค้าจองเต็นท์จากหน้าเว็บไม่ได้ · บ้านพักที่เลือกด้านล่างจะถูกปิดด้วย · ราคาตกลงกับลูกค้าเป็นรายกรณี</p>
+          <p class="field-info only-field">ปิดลานเต็นท์ทั้งคืน + บ้านที่เลือก</p>
           <div class="two">
             <label>วันเข้าพัก<input type="date" name="checkin" required></label>
             <label>วันออก<input type="date" name="checkout" required></label>
@@ -185,7 +184,17 @@
           </div>
           <label class="not-block"><span id="name-label">ชื่อลูกค้า</span><input type="text" name="name" maxlength="100" required autocomplete="off"></label>
           <label class="not-block">เบอร์โทร<input type="tel" name="phone" maxlength="30" inputmode="tel" autocomplete="off"></label>
-          <label><span id="note-label">หมายเหตุ</span><textarea name="note" rows="2" maxlength="500"></textarea></label>
+          <!-- รายการเสริม = ของเช่า/บริการที่ลูกค้าจ่ายเพิ่ม (1 ธ.ค. 2569) · ราคาตั้งต้นจาก ข้อมูลรีสอร์ท.md แก้ได้ทุกช่อง -->
+          <fieldset class="not-block extras-box" id="extras-box">
+            <legend>รายการเสริม (จ่ายเพิ่ม)</legend>
+            <div class="extra-add">
+              <select id="extra-pick" aria-label="เลือกรายการเสริม"></select>
+              <button type="button" class="small" id="extra-add">+ เพิ่ม</button>
+            </div>
+            <ul class="extra-list" id="extra-list"></ul>
+            <p class="extra-sum" id="extra-sum" aria-live="polite"></p>
+          </fieldset>
+          <label><span id="note-label">หมายเหตุ (ไม่คิดเงิน)</span><textarea name="note" rows="2" maxlength="500"></textarea></label>
           <fieldset class="not-edit">
             <legend>จ่ายเงินแล้วหรือยัง</legend>
             <div class="radios">
@@ -195,10 +204,10 @@
             </div>
           </fieldset>
           <p class="estimate not-block" id="add-estimate"></p>
-          <label class="not-block"><span id="total-label">ยอดรวม (บาท) — เว้นว่าง = ใช้ราคาตามระบบ</span>
+          <label class="not-block"><span id="total-label">ยอดรวม (เว้นว่าง = ราคาระบบ)</span>
             <input type="number" name="total" min="0" step="1" inputmode="numeric" placeholder="">
           </label>
-          <button type="button" class="link only-edit not-block" id="use-system-price">ใช้ราคาตามระบบแทน</button>
+          <button type="button" class="link only-edit not-block" id="use-system-price">ใช้ราคาระบบ</button>
           <p class="error" id="add-error" role="alert"></p>
           <button class="big primary" type="submit">บันทึกการจอง</button>
           <button class="big ghost only-edit" type="button" id="edit-cancel">ไม่แก้แล้ว กลับไปดูการจอง</button>
@@ -209,6 +218,6 @@
 
   <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
 
-  <script src="js/admin.js?v=20261201a"></script>
+  <script src="js/admin.js?v=20261201b"></script>
 </body>
 </html>
