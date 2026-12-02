@@ -15,7 +15,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anuphan:wght@400;500;600&family=Kanit:wght@500;600&display=swap">
   <link rel="stylesheet" href="css/style.css?v=20261116a">
-  <link rel="stylesheet" href="css/admin.css?v=20261201b">
+  <link rel="stylesheet" href="css/admin.css?v=20261202a">
 </head>
 <body class="admin">
 
@@ -35,7 +35,6 @@
       <p id="login-error" class="error" role="alert"></p>
       <button class="big primary" type="submit">เข้าสู่ระบบ</button>
     </form>
-    <p><a href="admin-help.html">❓ วิธีใช้หลังบ้าน (อ่านก่อนเริ่ม)</a></p>
   </main>
 
   <!-- ===== หน้าหลัก ===== -->
@@ -51,7 +50,7 @@
       </div>
       <div class="top-row">
         <span class="me">👤 แอดมิน: <b id="me-name">-</b></span>
-        <span><button type="button" class="link small" id="change-name">เปลี่ยนชื่อ</button> <a class="help-link" href="admin-help.html">❓ วิธีใช้</a></span>
+        <span><button type="button" class="link small" id="change-name">เปลี่ยนชื่อ</button></span>
       </div>
       <form id="name-form" class="name-form" novalidate hidden>
         <label for="name-input">ใส่ชื่อของคุณ ระบบจะจำว่าใครกดยืนยัน/รับเงิน</label>
@@ -63,12 +62,12 @@
     </header>
 
     <nav class="tabs" aria-label="เมนูหลังบ้าน">
-      <button type="button" data-tab="today" aria-pressed="true"><span class="ti" aria-hidden="true">☀️</span>วันนี้</button>
+      <button type="button" data-tab="add" class="add">+ เพิ่มการจอง</button>
+      <button type="button" data-tab="today" aria-pressed="false"><span class="ti" aria-hidden="true">☀️</span>วันนี้</button>
       <button type="button" data-tab="pending"><span class="ti" aria-hidden="true">⏳</span>รอชำระ <span class="count" id="pending-count" hidden></span></button>
       <button type="button" data-tab="upcoming"><span class="ti" aria-hidden="true">📅</span>กำลังจะมา</button>
       <button type="button" data-tab="calendar"><span class="ti" aria-hidden="true">🗓️</span>ปฏิทิน</button>
       <button type="button" data-tab="all"><span class="ti" aria-hidden="true">🔍</span>ค้นหา</button>
-      <button type="button" data-tab="add" class="add">+ เพิ่มการจอง</button>
     </nav>
 
     <main class="views">
@@ -184,14 +183,11 @@
           </div>
           <label class="not-block"><span id="name-label">ชื่อลูกค้า</span><input type="text" name="name" maxlength="100" required autocomplete="off"></label>
           <label class="not-block">เบอร์โทร<input type="tel" name="phone" maxlength="30" inputmode="tel" autocomplete="off"></label>
-          <!-- รายการเสริม = ของเช่า/บริการที่ลูกค้าจ่ายเพิ่ม (1 ธ.ค. 2569) · ราคาตั้งต้นจาก ข้อมูลรีสอร์ท.md แก้ได้ทุกช่อง -->
+          <!-- รายการเสริม = ของเช่า/บริการที่ลูกค้าจ่ายเพิ่ม · แอดมินพิมพ์ชื่อและราคาเองทุกรายการ (ภูมิขอ 2 ธ.ค. 2569) -->
           <fieldset class="not-block extras-box" id="extras-box">
             <legend>รายการเสริม (จ่ายเพิ่ม)</legend>
-            <div class="extra-add">
-              <select id="extra-pick" aria-label="เลือกรายการเสริม"></select>
-              <button type="button" class="small" id="extra-add">+ เพิ่ม</button>
-            </div>
             <ul class="extra-list" id="extra-list"></ul>
+            <button type="button" class="small" id="extra-add">+ เพิ่มรายการ</button>
             <p class="extra-sum" id="extra-sum" aria-live="polite"></p>
           </fieldset>
           <label><span id="note-label">หมายเหตุ (ไม่คิดเงิน)</span><textarea name="note" rows="2" maxlength="500"></textarea></label>
@@ -218,6 +214,6 @@
 
   <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
 
-  <script src="js/admin.js?v=20261201b"></script>
+  <script src="js/admin.js?v=20261202a"></script>
 </body>
 </html>

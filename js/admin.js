@@ -91,7 +91,7 @@ const store = {
 
 // ---------- สถานะของหน้า ----------
 const state = {
-  token: '', data: null, tab: 'today', loading: false, loadedAt: 0,
+  token: '', data: null, tab: 'add', loading: false, loadedAt: 0,
   today: bangkokToday(), focus: '', addHouses: new Set(), blockHouses: new Set(),
   editId: '', // กำลังแก้การจองรหัสนี้ในฟอร์ม (ว่าง = เพิ่มการจองใหม่)
   extras: [], // รายการเสริมในฟอร์ม [{ name, price, qty }]
@@ -196,7 +196,7 @@ function startApp() {
   $('#login').hidden = true;
   $('#app').hidden = false;
   showName();
-  setTab(state.tab, false);
+  if (state.tab === 'add') openAdd(); else setTab(state.tab, false);
   load();
 }
 
@@ -237,7 +237,7 @@ setInterval(() => {
 }, 30000);
 
 // ---------- แท็บ ----------
-const TABS = ['today', 'pending', 'upcoming', 'calendar', 'all', 'add'];
+const TABS = ['add', 'today', 'pending', 'upcoming', 'calendar', 'all'];
 function setTab(tab, scroll = true) {
   state.tab = TABS.includes(tab) ? tab : 'today';
   document.querySelectorAll('[data-tab]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.tab === state.tab)));
@@ -940,29 +940,13 @@ function estimate() {
   return { n, total: per * n };
 }
 // ---------- รายการเสริมในฟอร์ม ----------
-// ราคาจาก AIOS 02-Lagoon/ข้อมูลรีสอร์ท.md (ภูมิ/พ่อยืนยัน ต.ค. 2569) · แก้ราคาในฟอร์มได้ทุกครั้ง
-const EXTRA_PRESETS = [
-  ['เพิ่มคนในบ้านพัก (ที่นอนปิกนิก) ต่อคน', 300],
-  ['สัตว์เลี้ยงนอนบ้านพัก ต่อหลัง/คืน', 100],
-  ['เตาปิ้งย่างอันใหญ่', 100],
-  ['เตาปิ้งย่างอันเล็ก', 50],
-  ['เช่าพัดลม ต่อคืน', 50],
-  ['ชุดเครื่องนอน', 200],
-  ['สายพ่วงไฟ', 50],
-  ['เครื่องครัวไฟฟ้า (เหมา) ต่อเต็นท์', 100],
-  ['แอร์ที่นำมาเอง (ลานเต็นท์) ต่อเครื่อง', 200],
-  ['ทาร์ปด้านข้าง', 100],
-  ['เรือแคนู (ลูกค้าลานเต็นท์) ลำ/ชั่วโมง', 100],
-];
-$('#extra-pick').innerHTML = EXTRA_PRESETS.map(([n, p], i) => `<option value="${i}">${esc(n)} · ${baht(p)} บาท</option>`).join('')
-  + '<option value="custom">อื่นๆ (พิมพ์ชื่อและราคาเอง)</option>';
 const extrasSumForm = () => state.extras.reduce((s, x) => s + (Math.floor(Number(x.price)) || 0) * (Math.floor(Number(x.qty)) || 0), 0);
 function renderExtras() {
   $('#extra-list').innerHTML = state.extras.map((x, i) => `
     <li class="extra-row" data-i="${i}">
       <input type="text" class="ex-name" value="${esc(x.name)}" maxlength="60" placeholder="ชื่อรายการ" aria-label="ชื่อรายการเสริม">
       <div class="ex-nums">
-        <label>ราคา<input type="number" class="ex-price" value="${esc(x.price)}" min="0" max="100000" inputmode="numeric"></label>
+        <label>ราคา<input type="number" class="ex-price" value="${esc(x.price)}" placeholder="0" min="0" max="100000" inputmode="numeric"></label>
         <span class="ex-x">×</span>
         <label>จำนวน<input type="number" class="ex-qty" value="${esc(x.qty)}" min="1" max="100" inputmode="numeric"></label>
         <b class="ex-line">${baht((Math.floor(Number(x.price)) || 0) * (Math.floor(Number(x.qty)) || 0))}</b>
@@ -976,14 +960,12 @@ function updateExtrasSum() {
   $('#extra-sum').innerHTML = state.extras.length ? `รวม <b>${baht(sum)} บาท</b>` : '';
 }
 $('#extra-add').addEventListener('click', () => {
-  const v = $('#extra-pick').value;
-  const p = v === 'custom' ? ['', 0] : EXTRA_PRESETS[Number(v)];
-  state.extras.push({ name: p[0], price: p[1], qty: 1 });
+  state.extras.push({ name: '', price: '', qty: 1 });
   renderExtras();
   updateEstimate();
   const rows = $('#extra-list').querySelectorAll('.extra-row');
   const last = rows[rows.length - 1];
-  (v === 'custom' ? last.querySelector('.ex-name') : last.querySelector('.ex-qty')).focus();
+  last.querySelector('.ex-name').focus();
 });
 $('#extra-list').addEventListener('input', (e) => {
   const li = e.target.closest('.extra-row');

@@ -2,6 +2,5 @@ User-agent: *
 Disallow: /qr-counter.html
 Disallow: /google-apps-script/
 Disallow: /admin.html
-Disallow: /admin-help.html
 
 Sitemap: https://lagooncamping.github.io/sitemap.xml
