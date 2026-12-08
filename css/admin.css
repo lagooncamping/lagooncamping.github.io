@@ -373,3 +373,26 @@ body.admin { font-size: 18px; line-height: 1.6; padding-bottom: 96px; }
 #v-calendar:has(.cal-pick:not([hidden])) { padding-bottom: 150px; }
 /* ===== ปุ่มโหมดสว่าง/มืด บนหัวหน้า (8 ธ.ค. 2569) ===== */
 .admin .top .theme-btn { min-height: 40px; padding: 4px 14px; border-radius: 999px; border: 1px solid rgba(255, 255, 255, .45); background: rgba(255, 255, 255, .1); color: var(--nav-ink); font-size: .95rem; }
+/* ===== ฟอร์มเพิ่มการจอง: ปฏิทินเลือกวันเข้า-ออก (8 ธ.ค. 2569) ===== */
+.dp-native { display: none !important; }
+.dp { border: 2px solid var(--line); border-radius: 16px; background: var(--surface); padding: 10px; }
+.dp-sum { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.admin .dp-box { display: flex; flex-direction: column; align-items: flex-start; gap: 0; min-height: 60px; padding: 6px 12px; border-radius: 12px; text-align: left; line-height: 1.3; }
+.dp-box small { color: var(--muted); font-size: .85rem; }
+.dp-box b { font-size: 1.05rem; }
+.admin .dp-box[aria-pressed=true] { border-color: var(--sun); box-shadow: 0 0 0 2px var(--sun) inset; }
+.dp-hint { margin: 8px 0 4px; text-align: center; font-weight: 600; color: var(--clay); font-size: .95rem; }
+.dp-head { display: flex; align-items: center; justify-content: space-between; margin: 4px 0 6px; }
+.dp-head b { font-size: 1.1rem; }
+.admin .dp-nav { min-width: 48px; font-size: 1.5rem; line-height: 1; padding: 4px 10px; border-radius: 999px; }
+.dp-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 3px; }
+.dp-dow { text-align: center; font-size: .8rem; color: var(--muted); padding: 2px 0; }
+.admin .dp-day { min-height: 44px; padding: 0; border: 0; border-radius: 10px; background: transparent; font-size: 1.05rem; font-weight: 500; }
+.admin .dp-day:disabled { opacity: .3; cursor: default; }
+.admin .dp-day.today { box-shadow: 0 0 0 1px var(--line) inset; }
+.admin .dp-day.busy { text-decoration: line-through; color: var(--bad-ink); }
+.admin .dp-day.mid { background: color-mix(in srgb, var(--sun) 30%, transparent); border-radius: 0; }
+.admin .dp-day.in, .admin .dp-day.out { background: var(--sun); color: #1f231f; font-weight: 700; }
+.admin .dp-day.in { border-radius: 10px 0 0 10px; }
+.admin .dp-day.out { border-radius: 0 10px 10px 0; }
+.admin .dp-day.in.out { border-radius: 10px; }

@@ -51,6 +51,8 @@ const baht = (n) => Number(n || 0).toLocaleString('th-TH');
 const pad = (n) => String(n).padStart(2, '0');
 const TH_M = ['ม.ค.', 'ก.พ.', 'มี.ค.', 'เม.ย.', 'พ.ค.', 'มิ.ย.', 'ก.ค.', 'ส.ค.', 'ก.ย.', 'ต.ค.', 'พ.ย.', 'ธ.ค.'];
 const TH_D = ['อา.', 'จ.', 'อ.', 'พ.', 'พฤ.', 'ศ.', 'ส.'];
+const TH_M_FULL = ['มกราคม', 'กุมภาพันธ์', 'มีนาคม', 'เมษายน', 'พฤษภาคม', 'มิถุนายน', 'กรกฎาคม', 'สิงหาคม', 'กันยายน', 'ตุลาคม', 'พฤศจิกายน', 'ธันวาคม'];
+const dp = { month: '', step: 'in' }; // month = 'YYYY-MM' ที่โชว์อยู่ · step = แตะครั้งต่อไปเป็นวันเข้าหรือวันออก
 const isISO = (s) => /^\d{4}-\d{2}-\d{2}$/.test(s);
 const utc = (iso) => new Date(iso + 'T00:00:00Z');
 const addDays = (iso, n) => { const t = utc(iso); t.setUTCDate(t.getUTCDate() + n); return t.toISOString().slice(0, 10); };
@@ -983,6 +985,7 @@ function openAdd(prefill = {}) {
   renderExtras();
   F('checkin').value = prefill.checkin || state.today;
   F('checkout').value = prefill.checkout || addDays(state.today, 1);
+  dpReset();
   F('guests').value = prefill.house && state.data ? state.data.houses[prefill.house].guests : 2;
   $('#add-error').textContent = '';
   if (prefill.field) { setKind('field'); F('guests').value = 0; }
@@ -999,6 +1002,7 @@ function openEdit(id) {
   b.houses.filter((h) => state.data.houses[h]).forEach((h) => state.addHouses.add(h));
   F('checkin').value = b.checkin;
   F('checkout').value = b.checkout;
+  dpReset();
   F('guests').value = Number(b.guests) || 0;
   F('tentGuests').value = Number(b.tent) || 0;
   F('tentRentals').value = Number(b.rent) || 0;
@@ -1114,6 +1118,7 @@ function extrasEstimate(sum) {
 }
 
 function updateEstimate() {
+  renderDP();
   updateFieldWarn();
   const { n, total } = estimate();
   $('#add-nights').textContent = n > 0 ? `${thDate(F('checkin').value)} – ${thDate(F('checkout').value)} · ${n} คืน` : 'วันออกต้องหลังวันเข้า';
@@ -1156,6 +1161,65 @@ bindPicks('#add-houses', state.addHouses, updateEstimate);
   if (n === 'checkin' && isISO(F('checkin').value) && !(F('checkout').value > F('checkin').value)) F('checkout').value = addDays(F('checkin').value, 1);
   refreshAdd();
 }));
+
+// ---------- ปฏิทินเลือกวันเข้า-ออกในฟอร์ม (แบบจองตั๋วเครื่องบิน · ภูมิขอ 8 ธ.ค. 2569) ----------
+// แตะวันแรก = วันเข้า → แตะวันหลังจากนั้น = วันออก · ค่าเก็บในช่องวันที่เดิม (ซ่อนไว้) แล้วส่ง change ให้ระบบคำนวณต่อเหมือนเดิม
+function dpReset() { dp.month = ''; dp.step = 'in'; }
+function setDateField(name, v) {
+  F(name).value = v;
+  F(name).dispatchEvent(new Event('change', { bubbles: true }));
+}
+function renderDP() {
+  const from = F('checkin').value;
+  const to = F('checkout').value;
+  if (!/^\d{4}-\d{2}$/.test(dp.month)) dp.month = (isISO(from) ? from : state.today).slice(0, 7);
+  const [y, m] = dp.month.split('-').map(Number);
+  $('#dp-in').textContent = isISO(from) ? thDate(from) : '-';
+  $('#dp-out').textContent = isISO(to) ? thDate(to) : '-';
+  document.querySelectorAll('[data-dp-step]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.dpStep === dp.step)));
+  $('#dp-hint').textContent = dp.step === 'in' ? 'แตะวันเข้าพัก' : 'แตะวันออก (วันที่ลูกค้ากลับ)';
+  $('#dp-month').textContent = `${TH_M_FULL[m - 1]} ${y + 543}`;
+  // วันไหนบ้านที่เลือกไม่ว่าง ขีดฆ่าไว้ (ยังแตะได้ ระบบเช็กซ้ำตอนบันทึก)
+  const editing = state.editId && byId(state.editId);
+  const allowPast = !!editing; // แก้การจองเก่าได้ · เพิ่มใหม่ห้ามย้อนหลัง
+  const picks = [...state.addHouses];
+  const first = `${dp.month}-01`;
+  const lead = utc(first).getUTCDay();
+  const days = new Date(Date.UTC(y, m, 0)).getUTCDate();
+  let html = TH_D.map((d) => `<span class="dp-dow">${d}</span>`).join('') + '<span></span>'.repeat(lead);
+  for (let i = 1; i <= days; i++) {
+    const d = `${dp.month}-${String(i).padStart(2, '0')}`;
+    const past = d < state.today && !allowPast;
+    const taken = picks.length && state.data ? takenBetween(d, addDays(d, 1), state.editId) : {};
+    const busy = picks.some((h) => Object.prototype.hasOwnProperty.call(taken, h));
+    const cls = [d === from ? 'in' : '', d === to ? 'out' : '', d > from && d < to ? 'mid' : '', d === state.today ? 'today' : '', busy ? 'busy' : ''].filter(Boolean).join(' ');
+    html += `<button type="button" class="dp-day ${cls}" data-dp-day="${d}" ${past ? 'disabled' : ''} aria-label="${esc(thDate(d))}${busy ? ' (บ้านที่เลือกไม่ว่าง)' : ''}">${i}</button>`;
+  }
+  $('#dp-grid').innerHTML = html;
+}
+$('#dp').addEventListener('click', (e) => {
+  const move = e.target.closest('[data-dp-move]');
+  if (move) {
+    const [y, m] = dp.month.split('-').map(Number);
+    const t = new Date(Date.UTC(y, m - 1 + Number(move.dataset.dpMove), 1));
+    dp.month = t.toISOString().slice(0, 7);
+    renderDP();
+    return;
+  }
+  const step = e.target.closest('[data-dp-step]');
+  if (step) { dp.step = step.dataset.dpStep; renderDP(); return; }
+  const day = e.target.closest('[data-dp-day]');
+  if (!day || day.disabled) return;
+  const d = day.dataset.dpDay;
+  if (dp.step === 'out' && d > F('checkin').value) {
+    dp.step = 'in';
+    setDateField('checkout', d);
+  } else {
+    dp.step = 'out';
+    F('checkout').value = addDays(d, 1); // ชั่วคราว 1 คืน จนกว่าจะแตะวันออก
+    setDateField('checkin', d);
+  }
+});
 addForm.addEventListener('input', (e) => { if (['tentGuests', 'tentRentals', 'tentRentalsSmall', 'total', 'paid'].includes(e.target.name)) updateEstimate(); });
 addForm.addEventListener('change', (e) => { if (e.target.name === 'paid') updateEstimate(); });
 // ปุ่ม − / +

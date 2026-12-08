@@ -146,6 +146,8 @@ async function search(text) {
   await page.fill('#search', text);
 }
 const pick = (h) => page.click(`#add-houses [data-house=${h}]`);
+// ช่องวันที่ในฟอร์มซ่อนไว้ (ใช้ปฏิทินในตัวแทน) → ใส่ค่าตรงๆ
+const setDate = (n, v) => page.$eval(`#add-form [name=${n}]`, (el, x) => { el.value = x; }, v);
 async function save() {
   await page.click('#add-form [type=submit]');
   await page.waitForFunction(() => !document.querySelector('#add-form [type=submit]').disabled);
@@ -172,8 +174,8 @@ test('เข้าหลังบ้านด้วย PIN ได้ · PIN ผ�
 
 test('เพิ่มการจองจากหลังบ้าน → ยืนยันแล้ว + ยอดตามราคาระบบ', async () => {
   await page.click('[data-tab=add]');
-  await page.fill('#add-form [name=checkin]', '2026-11-10');
-  await page.fill('#add-form [name=checkout]', '2026-11-12');
+  await setDate('checkin', '2026-11-10');
+  await setDate('checkout', '2026-11-12');
   await page.dispatchEvent('#add-form [name=checkout]', 'change');
   await pick('lagoon-1');
   await page.fill('#add-form [name=name]', 'สมชาย โทรจอง');
@@ -194,9 +196,9 @@ test('แก้ไขการจอง: ย้ายวัน + เพิ่ม
   eq(await page.locator('#h-add').innerText(), 'แก้ไขการจอง', 'หัวฟอร์ม');
   eq(await page.inputValue('#add-form [name=name]'), 'สมชาย โทรจอง', 'ชื่อเดิมต้องอยู่ในฟอร์ม');
   expect(!(await page.locator('#add-form [name=paid]').first().isVisible()), 'โหมดแก้ไขไม่ต้องเห็นช่องจ่ายเงิน');
-  await page.fill('#add-form [name=checkin]', '2026-11-11');
+  await setDate('checkin', '2026-11-11');
   await page.dispatchEvent('#add-form [name=checkin]', 'change');
-  await page.fill('#add-form [name=checkout]', '2026-11-13');
+  await setDate('checkout', '2026-11-13');
   await page.dispatchEvent('#add-form [name=checkout]', 'change');
   await pick('lagoon-2');
   await page.click('#use-system-price');
@@ -248,7 +250,7 @@ test('แก้การจองจากเว็บที่ยังรอ�
   await reload();
   await page.click('[data-tab=pending]');
   await page.locator(`#v-pending #b-${id} [data-edit]`).click();
-  await page.fill('#add-form [name=checkout]', '2026-11-17');
+  await setDate('checkout', '2026-11-17');
   await page.dispatchEvent('#add-form [name=checkout]', 'change');
   await page.click('#use-system-price');
   expect((await page.locator('#add-estimate').innerText()).includes('ลูกค้าต้องโอน 1,500'), 'ต้องบอกยอดโอนใหม่');
@@ -266,7 +268,7 @@ test('แก้ช่วงปิดบ้าน: เปลี่ยนวัน
   await page.locator(`#blocks-body #b-${blk.id} [data-edit]`).click();
   eq(await page.locator('#h-add').innerText(), 'แก้ช่วงปิดบ้าน', 'หัวฟอร์ม');
   expect(!(await page.locator('#add-form [name=name]').isVisible()), 'ปิดบ้านไม่ต้องมีช่องชื่อลูกค้า');
-  await page.fill('#add-form [name=checkout]', '2026-11-09');
+  await setDate('checkout', '2026-11-09');
   await page.dispatchEvent('#add-form [name=checkout]', 'change');
   await page.fill('#add-form [name=note]', 'ซ่อมแอร์ + ทาสี');
   await save();
@@ -297,9 +299,9 @@ test('เหมาลาน: ต้องใส่ราคาเอง · บ�
   await page.click('[data-tab=add]');
   await page.check('#add-form [name=kind][value=field]', { force: true });
   expect(!(await page.locator('#add-form [name=tentGuests]').isVisible()), 'เหมาลานต้องซ่อนช่องเต็นท์');
-  await page.fill('#add-form [name=checkin]', '2026-12-05');
+  await setDate('checkin', '2026-12-05');
   await page.dispatchEvent('#add-form [name=checkin]', 'change');
-  await page.fill('#add-form [name=checkout]', '2026-12-06');
+  await setDate('checkout', '2026-12-06');
   await page.dispatchEvent('#add-form [name=checkout]', 'change');
   await page.click('#pick-all');
   await page.fill('#add-form [name=guests]', '150');
@@ -391,8 +393,8 @@ test('ชื่อแอดมิน: บันทึกว่าใครทำ
 
 test('รายการเสริม: แอดมินพิมพ์ชื่อและราคาเอง · คำนวณเงินรวม · รับเงินแล้วนับค่าเสริมด้วย · แก้เพิ่มทีหลังต้องเก็บเพิ่ม', async () => {
   await page.click('[data-tab=add]');
-  await page.fill('#add-form [name=checkin]', '2026-11-20');
-  await page.fill('#add-form [name=checkout]', '2026-11-22');
+  await setDate('checkin', '2026-11-20');
+  await setDate('checkout', '2026-11-22');
   await page.dispatchEvent('#add-form [name=checkout]', 'change');
   await pick('studio');
   await page.fill('#add-form [name=name]', 'ลูกค้า เสริม');
@@ -487,6 +489,24 @@ test('ปุ่มโหมดสว่าง/มืด: กดสลับไ�
   eq(await theme(), t, 'จำค่าไว้');
   await page.click('#theme-btn');
   eq(await theme(), null, 'กดกลับ = ตามเครื่อง');
+});
+
+test('ฟอร์มเพิ่มการจอง: แตะวันเข้า แล้วแตะวันออกในปฏิทินของฟอร์ม · เลื่อนเดือนได้ · วันที่ผ่านแล้วกดไม่ได้', async () => {
+  await page.click('[data-tab=add]');
+  const val = async () => [await page.inputValue('#add-form [name=checkin]'), await page.inputValue('#add-form [name=checkout]')];
+  expect(await page.locator('#dp-grid [data-dp-day="2026-11-01"]').isDisabled(), 'วันก่อนวันนี้ต้องกดไม่ได้');
+  await page.click('#dp-grid [data-dp-day="2026-11-14"]');
+  eq(await val(), ['2026-11-14', '2026-11-15'], 'แตะวันเข้า = 1 คืนชั่วคราว');
+  await page.click('#dp-grid [data-dp-day="2026-11-17"]');
+  eq(await val(), ['2026-11-14', '2026-11-17'], 'แตะวันออก');
+  expect((await page.innerText('#add-nights')).includes('3 คืน'), 'สรุป 3 คืน');
+  eq(await page.locator('#dp-grid .dp-day.mid').count(), 2, 'คืนกลางไฮไลต์ 2 วัน');
+  await page.click('[data-dp-move="1"]');
+  eq(await page.innerText('#dp-month'), 'ธันวาคม 2569', 'เลื่อนไปเดือนหน้า');
+  await page.click('#dp-grid [data-dp-day="2026-12-30"]');
+  await page.click('[data-dp-move="1"]');
+  await page.click('#dp-grid [data-dp-day="2027-01-02"]');
+  eq(await val(), ['2026-12-30', '2027-01-02'], 'ข้ามปีได้');
 });
 
 test('หน้าแอดมินไม่มี error ใน console', async () => {

@@ -17,7 +17,7 @@
   <!-- โหมดสว่าง/มืดที่เลือกไว้ (ตั้งก่อนหน้าโชว์ จะได้ไม่กะพริบ · ปุ่มอยู่บนหัวหน้า) -->
   <script>try{var t=localStorage.getItem("lagoon-theme");if(t==="light"||t==="dark")document.documentElement.setAttribute("data-theme",t)}catch(e){}</script>
   <link rel="stylesheet" href="css/style.css?v=20261116a">
-  <link rel="stylesheet" href="css/admin.css?v=20261208b">
+  <link rel="stylesheet" href="css/admin.css?v=20261208d">
 </head>
 <body class="admin">
 
@@ -148,7 +148,21 @@
             </div>
           </fieldset>
           <p class="field-info only-field">ปิดลานเต็นท์ทั้งคืน + บ้านที่เลือก</p>
-          <div class="two">
+          <!-- เลือกวันเข้า-ออกจากปฏิทินในตัว (แบบจองตั๋วเครื่องบิน · ภูมิขอ 8 ธ.ค. 2569) ช่องวันที่ของเครื่องซ่อนไว้ เก็บค่าอย่างเดียว -->
+          <div class="dp" id="dp">
+            <div class="dp-sum">
+              <button type="button" class="dp-box" data-dp-step="in"><small>วันเข้าพัก</small><b id="dp-in">-</b></button>
+              <button type="button" class="dp-box" data-dp-step="out"><small>วันออก</small><b id="dp-out">-</b></button>
+            </div>
+            <p class="dp-hint" id="dp-hint" aria-live="polite"></p>
+            <div class="dp-head">
+              <button type="button" class="dp-nav" data-dp-move="-1" aria-label="เดือนก่อน">‹</button>
+              <b id="dp-month"></b>
+              <button type="button" class="dp-nav" data-dp-move="1" aria-label="เดือนถัดไป">›</button>
+            </div>
+            <div class="dp-grid" id="dp-grid"></div>
+          </div>
+          <div class="two dp-native">
             <label>วันเข้าพัก<input type="date" name="checkin" required></label>
             <label>วันออก<input type="date" name="checkout" required></label>
           </div>
@@ -219,6 +233,6 @@
 
   <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
 
-  <script src="js/admin.js?v=20261208c"></script>
+  <script src="js/admin.js?v=20261208d"></script>
 </body>
 </html>
