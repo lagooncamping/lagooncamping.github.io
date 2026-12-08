@@ -438,6 +438,42 @@ test('รายการเสริม: แอดมินพิมพ์ชื
   eq(call({ admin: 'editBooking', token, id, houses: ['studio'], checkin: '2026-11-20', checkout: '2026-11-22', guests: 2, name: 'x', total: 3000, extras: [{ name: '', price: 1, qty: 1 }] }).error, 'bad_extras', 'ชื่อว่าง');
 });
 
+test('ปฏิทิน: แตะวันเข้า แล้วแตะวันออก → ไปฟอร์มพร้อมวันและบ้าน · คืนไม่ว่างคั่นไม่ได้ · ไม่มีปุ่มเปลี่ยนชื่อ', async () => {
+  const token = call({ admin: 'login', pin: PIN }).token;
+  expect(call({ admin: 'block', token, houses: ['family-1'], from: '2026-11-27', to: '2026-11-28', reason: 'ทดสอบปฏิทิน' }).ok, 'ปิดบ้านไม่สำเร็จ');
+  await reload();
+  await page.click('[data-tab=calendar]');
+  eq(await page.locator('#change-name').count(), 0, 'ปุ่มเปลี่ยนชื่อต้องไม่มี');
+  expect(await page.locator('#me-name').isVisible(), 'ชื่อแอดมินยังโชว์อยู่');
+  const cell = (row, d) => page.locator(`#cal-scroll [data-row="${row}"][data-day="${d}"]`);
+  const bar = () => page.locator('#cal-pick').innerText();
+  await cell('family-1', '2026-11-24').click();
+  expect(await page.locator('#cal-pick').isVisible(), 'ต้องมีแถบสรุปหลังแตะวันเข้า');
+  expect((await bar()).includes('จอง 1 คืน'), 'ยังไม่เลือกวันออก = จอง 1 คืน: ' + await bar());
+  await cell('family-1', '2026-11-26').click();
+  expect((await bar()).includes('2 คืน'), 'เลือก 24→26 = 2 คืน: ' + await bar());
+  eq(await cell('family-1', '2026-11-25').evaluate((el) => el.classList.contains('sel')), true, 'คืนกลางถูกไฮไลต์');
+  // ช่วงที่มีคืนปิดบ้านคั่น (27) → ไม่ยอม เริ่มวันเข้าใหม่
+  await cell('family-1', '2026-11-25').click();
+  await cell('family-1', '2026-11-29').click();
+  eq(await cell('family-1', '2026-11-29').innerText(), 'เข้า', 'คั่นคืนไม่ว่าง = 29 กลายเป็นวันเข้าใหม่');
+  // วันออกตรงกับคืนที่ไม่ว่างได้ (คืนวันออกไม่นับ)
+  await cell('family-1', '2026-11-25').click();
+  await cell('family-1', '2026-11-27').click();
+  expect((await bar()).includes('2 คืน'), 'ออกวันที่ 27 ได้: ' + await bar());
+  await page.click('#cal-pick [data-pick-go]');
+  eq(await page.locator('#h-add').innerText(), 'เพิ่มการจอง', 'ไปหน้าเพิ่มการจอง');
+  eq([await page.inputValue('#add-form [name=checkin]'), await page.inputValue('#add-form [name=checkout]')], ['2026-11-25', '2026-11-27'], 'วันในฟอร์ม');
+  eq(await page.getAttribute('#add-houses [data-house=family-1]', 'aria-pressed'), 'true', 'บ้านที่เลือก');
+  // แถวเหมาลาน
+  await page.click('[data-tab=calendar]');
+  expect(!(await page.locator('#cal-pick').isVisible()), 'กดจองแล้วแถบต้องหาย');
+  await cell('field', '2026-11-24').click();
+  await page.click('#cal-pick [data-pick-go]');
+  expect(await page.locator('#add-form [name=kind][value=field]').isChecked(), 'ฟอร์มเป็นแบบเหมาลาน');
+  eq([await page.inputValue('#add-form [name=checkin]'), await page.inputValue('#add-form [name=checkout]')], ['2026-11-24', '2026-11-25'], 'วันเหมาลาน 1 คืน');
+});
+
 test('หน้าแอดมินไม่มี error ใน console', async () => {
   eq(page.errors, [], 'error');
 });

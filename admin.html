@@ -15,7 +15,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anuphan:wght@400;500;600&family=Kanit:wght@500;600&display=swap">
   <link rel="stylesheet" href="css/style.css?v=20261116a">
-  <link rel="stylesheet" href="css/admin.css?v=20261202a">
+  <link rel="stylesheet" href="css/admin.css?v=20261208a">
 </head>
 <body class="admin">
 
@@ -50,8 +50,8 @@
       </div>
       <div class="top-row">
         <span class="me">👤 แอดมิน: <b id="me-name">-</b></span>
-        <span><button type="button" class="link small" id="change-name">เปลี่ยนชื่อ</button></span>
       </div>
+      <!-- ฟอร์มนี้ขึ้นเองเฉพาะเครื่องที่ยังไม่มีชื่อ (เอาปุ่มเปลี่ยนชื่อออกแล้ว ภูมิขอ 8 ธ.ค. 2569 · อยากเปลี่ยนชื่อ = ออกจากระบบแล้วเข้าใหม่) -->
       <form id="name-form" class="name-form" novalidate hidden>
         <label for="name-input">ใส่ชื่อของคุณ ระบบจะจำว่าใครกดยืนยัน/รับเงิน</label>
         <div class="name-row">
@@ -91,7 +91,7 @@
 
       <section id="v-calendar" class="view" hidden aria-labelledby="h-calendar">
         <h1 id="h-calendar">ปฏิทิน 30 วัน</h1>
-        <p class="hint">กดช่องว่าง = จอง · กดช่องสี = ดู</p>
+        <p class="hint">แตะช่องว่าง = วันเข้า · แตะอีกช่อง = วันออก · แตะช่องสี = ดู</p>
         <ul class="legend">
           <li><i class="c-free"></i>ว่าง</li>
           <li><i class="c-booked"></i>จองแล้ว</li>
@@ -100,6 +100,8 @@
           <li><i class="c-field"></i>เหมาลาน</li>
         </ul>
         <div class="cal-scroll" id="cal-scroll" tabindex="0" aria-label="ตารางบ้านว่าง เลื่อนซ้ายขวาได้"></div>
+        <!-- แถบสรุปช่วงวันที่เลือก (ติดล่างจอ) -->
+        <div class="cal-pick" id="cal-pick" aria-live="polite" hidden></div>
         <div id="cal-detail"></div>
 
         <details class="block-box" id="block-box">
@@ -214,6 +216,6 @@
 
   <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
 
-  <script src="js/admin.js?v=20261202a"></script>
+  <script src="js/admin.js?v=20261208a"></script>
 </body>
 </html>

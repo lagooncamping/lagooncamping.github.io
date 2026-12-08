@@ -93,6 +93,7 @@ const store = {
 const state = {
   token: '', data: null, tab: 'add', loading: false, loadedAt: 0,
   today: bangkokToday(), focus: '', addHouses: new Set(), blockHouses: new Set(),
+  pick: null, // ช่วงวันที่เลือกในปฏิทิน
   editId: '', // กำลังแก้การจองรหัสนี้ในฟอร์ม (ว่าง = เพิ่มการจองใหม่)
   extras: [], // รายการเสริมในฟอร์ม [{ name, price, qty }]
 };
@@ -169,7 +170,7 @@ $('#login-form').addEventListener('submit', async (e) => {
 });
 $('#logout').addEventListener('click', () => logout('ออกจากระบบแล้ว'));
 
-// ชื่อแอดมินบนหัวหน้า + ฟอร์มเปลี่ยนชื่อ (เครื่องที่เคยเข้าไว้ก่อนมีช่องชื่อ จะขึ้นฟอร์มให้ใส่ก่อน)
+// ชื่อแอดมินบนหัวหน้า (ไม่มีปุ่มเปลี่ยนชื่อแล้ว) (เครื่องที่เคยเข้าไว้ก่อนมีช่องชื่อ จะขึ้นฟอร์มให้ใส่ก่อน)
 function showName() {
   const n = myName.get();
   $('#me-name').textContent = n || 'ยังไม่ใส่ชื่อ';
@@ -181,7 +182,6 @@ function showNameForm() {
   $('#name-input').value = myName.get();
   $('#name-input').focus();
 }
-$('#change-name').addEventListener('click', showNameForm);
 $('#name-form').addEventListener('submit', (e) => {
   e.preventDefault();
   const n = cleanName($('#name-input').value);
@@ -725,19 +725,27 @@ function cellBooking(h, day) {
 }
 function renderCalendar() {
   const days = Array.from({ length: CAL_DAYS }, (_, i) => addDays(state.today, i));
+  checkPick();
   const head = days.map((d) => {
     const t = utc(d);
     const dow = t.getUTCDay();
     return `<th scope="col" class="${dow === 6 || dow === 5 ? 'wkend' : ''}">${TH_D[dow]}<b>${t.getUTCDate()}</b>${t.getUTCDate() === 1 || d === state.today ? TH_M[t.getUTCMonth()] : ''}</th>`;
   }).join('');
+  // ช่องว่าง (เลือกวันเข้า-ออกได้ · ช่วงที่เลือกเป็นสีส้ม)
+  const freeCell = (row, d, label, extra = '') => {
+    const s = selOf(row, d);
+    const word = { in: 'เข้า', out: 'ออก' }[s] || '';
+    return `<td><button type="button" class="c-free${extra}${s ? ` sel sel-${s}` : ''}" ${row === 'field' ? 'data-free-field' : `data-free="${row}"`} data-row="${row}" data-day="${d}" aria-label="${esc(label)} ว่าง${word ? ` (วัน${word})` : ''} แตะเพื่อเลือกวัน">${word}</button></td>`;
+  };
+  const outCls = (row, d) => (selOf(row, d) === 'out' ? ' sel-out' : '');
   const rows = houseIds().map((h) => `<tr><th scope="row">${esc(houseName(h))}</th>${days.map((d) => {
     const b = cellBooking(h, d);
     const label = `${houseName(h)} ${thDate(d)}`;
-    if (!b) return `<td><button type="button" class="c-free" data-free="${h}" data-day="${d}" aria-label="${esc(label)} ว่าง กดเพื่อจอง"></button></td>`;
+    if (!b) return freeCell(h, d, label);
     const kind = b.blocked ? 'blocked' : b.status === ST.PENDING ? 'pending' : b.field ? 'field' : 'booked';
     const word = { blocked: 'ปิดบ้าน', pending: 'รอชำระ', booked: 'จองแล้ว', field: 'เหมาลาน' }[kind];
     const start = b.checkin === d || d === state.today;
-    return `<td><button type="button" class="c-${kind}" data-open="${esc(b.id)}" aria-label="${esc(label)} ${word}: ${esc(b.name)}">${start ? esc(b.blocked ? 'ปิด' : b.name) : ''}</button></td>`;
+    return `<td><button type="button" class="c-${kind}${outCls(h, d)}" data-open="${esc(b.id)}" data-row="${h}" data-day="${d}" aria-label="${esc(label)} ${word}: ${esc(b.name)}">${start ? esc(b.blocked ? 'ปิด' : b.name) : ''}</button></td>`;
   }).join('')}</tr>`).join('');
   // แถวเต็นท์ใต้บ้าน: จำนวนต่อคืน (นับเฉพาะที่ยังไม่ยกเลิก เหมือนบ้าน · 0 = ว่างเปล่า)
   const night = bookings().filter((b) => isActive(b) && !b.blocked);
@@ -746,15 +754,20 @@ function renderCalendar() {
     return `<td class="c-num"${n ? ` aria-label="${esc(`${label} ${thDate(d)} ${n} ${unit}`)}"` : ''}>${n || ''}</td>`;
   }).join('')}</tr>`;
   const tents = tentRow('เต็นท์เช่า', 'หลัง', rentAll, 'c-sep') + tentRow('เต็นท์มาเอง', 'ท่าน', (b) => Number(b.tent) || 0);
-  // แถวเหมาลาน: ว่าง = กดเพื่อจองเหมาลานคืนนั้น · มีงาน = กดดูการจอง
+  // แถวเหมาลาน: ว่าง = เลือกวันเหมาลานได้เหมือนบ้าน · มีงาน = กดดูการจอง
   const fieldRow = `<tr class="c-sep"><th scope="row">🎪 เหมาลาน</th>${days.map((d) => {
-    const b = night.find((x) => x.field && x.checkin <= d && x.checkout > d);
+    const b = fieldNight(d);
     const label = `เหมาลาน ${thDate(d)}`;
-    if (!b) return `<td><button type="button" class="c-free c-field-free" data-free-field data-day="${d}" aria-label="${esc(label)} ว่าง กดเพื่อจองเหมาลาน"></button></td>`;
+    if (!b) return freeCell('field', d, label, ' c-field-free');
     const start = b.checkin === d || d === state.today;
-    return `<td><button type="button" class="c-field${b.status === ST.PENDING ? ' is-pending' : ''}" data-open="${esc(b.id)}" aria-label="${esc(label)}: ${esc(b.name)}">${start ? esc(b.name) : ''}</button></td>`;
+    return `<td><button type="button" class="c-field${b.status === ST.PENDING ? ' is-pending' : ''}${outCls('field', d)}" data-open="${esc(b.id)}" data-row="field" data-day="${d}" aria-label="${esc(label)}: ${esc(b.name)}">${start ? esc(b.name) : ''}</button></td>`;
   }).join('')}</tr>`;
-  $('#cal-scroll').innerHTML = `<table class="cal"><thead><tr><th class="corner">บ้าน</th>${head}</tr></thead><tbody>${rows}${fieldRow}${tents}</tbody></table>`;
+  // เก็บตำแหน่งที่เลื่อนไว้ ไม่ให้ตารางเด้งกลับไปวันแรกทุกครั้งที่แตะ
+  const scroller = $('#cal-scroll');
+  const x = scroller.scrollLeft;
+  scroller.innerHTML = `<table class="cal"><thead><tr><th class="corner">บ้าน</th>${head}</tr></thead><tbody>${rows}${fieldRow}${tents}</tbody></table>`;
+  scroller.scrollLeft = x;
+  renderPickBar();
   const blocks = bookings().filter((b) => b.blocked && b.status === ST.CONFIRMED && b.checkout > state.today);
   $('#blocks-body').innerHTML = cards(blocks, 'ไม่มีบ้านที่ปิดอยู่');
   const shown = $('#cal-detail').dataset.id;
@@ -768,13 +781,82 @@ function showCalDetail(id, scroll = true) {
   box.innerHTML = b ? `<h2 class="sub">การจองที่เลือก <button type="button" class="link" data-close-detail>ปิด</button></h2>${card(b)}` : '';
   if (b && scroll) box.scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
+
+// ---------- เลือกวันเข้า-ออกในปฏิทิน (แบบจองตั๋วเครื่องบิน · ภูมิขอ 8 ธ.ค. 2569) ----------
+// state.pick = { row: รหัสบ้าน หรือ 'field' (เหมาลาน), from: วันเข้า, to: วันออก ('' = ยังไม่เลือก) }
+// แตะช่องว่าง = วันเข้า → แตะช่องหลังจากนั้นในแถวเดียวกัน = วันออก (คืนวันออกไม่นับ เลยแตะช่องสีได้)
+function fieldNight(d) {
+  return bookings().find((b) => isActive(b) && !b.blocked && b.field && b.checkin <= d && b.checkout > d);
+}
+const nightBusy = (row, d) => (row === 'field' ? !!fieldNight(d) : !!cellBooking(row, d));
+function rangeFree(row, from, to) {
+  for (let d = from; d < to; d = addDays(d, 1)) if (nightBusy(row, d)) return false;
+  return true;
+}
+function selOf(row, d) {
+  const p = state.pick;
+  if (!p || p.row !== row) return '';
+  if (d === p.from) return 'in';
+  if (p.to && d === p.to) return 'out';
+  return p.to && d > p.from && d < p.to ? 'mid' : '';
+}
+// หลังโหลดข้อมูลใหม่: ถ้าช่วงที่เลือกไว้ไม่ว่างแล้ว หรือเลยวันไปแล้ว ให้ล้างทิ้ง
+function checkPick() {
+  const p = state.pick;
+  if (!p) return;
+  const okRow = p.row === 'field' || houseIds().includes(p.row);
+  if (!okRow || p.from < state.today || !rangeFree(p.row, p.from, p.to || addDays(p.from, 1))) state.pick = null;
+}
+function setPick(p) {
+  state.pick = p;
+  renderCalendar();
+}
+// คืนค่า true = จัดการแล้ว (ไม่ต้องเปิดดูการจอง)
+function pickTap(row, day, free) {
+  const p = state.pick;
+  if (p && p.row === row && !p.to) {
+    if (day === p.from) { setPick(null); return true; } // แตะวันเข้าซ้ำ = ยกเลิก
+    if (day > p.from) {
+      if (rangeFree(row, p.from, day)) { setPick({ ...p, to: day }); return true; }
+      toast('ช่วงนี้มีคืนที่ไม่ว่างคั่นอยู่');
+      if (!free) return true;
+    }
+  }
+  if (!free) return false;
+  setPick({ row, from: day, to: '' });
+  return true;
+}
+function renderPickBar() {
+  const p = state.pick;
+  const bar = $('#cal-pick');
+  bar.hidden = !p;
+  if (!p) { bar.innerHTML = ''; return; }
+  const to = p.to || addDays(p.from, 1);
+  const n = nightsBetween(p.from, to);
+  const name = p.row === 'field' ? '🎪 เหมาลาน' : esc(houseName(p.row));
+  bar.innerHTML = `<p class="cp-sum"><b>${name}</b>
+    <span>${p.to ? `${thDate(p.from)} → ${thDate(p.to)} · <b>${n} คืน</b>` : `เข้า ${thDate(p.from)} · <em>แตะวันออกในแถวเดียวกัน</em>`}</span></p>
+  <div class="cp-acts">
+    <button type="button" class="ghost" data-pick-clear>ยกเลิก</button>
+    <button type="button" class="primary" data-pick-go>${p.to ? 'จองช่วงนี้' : 'จอง 1 คืน'} →</button>
+  </div>`;
+}
+$('#cal-pick').addEventListener('click', (e) => {
+  const p = state.pick;
+  if (!p) return;
+  if (e.target.closest('[data-pick-clear]')) { setPick(null); return; }
+  if (!e.target.closest('[data-pick-go]')) return;
+  const go = { checkin: p.from, checkout: p.to || addDays(p.from, 1) };
+  if (p.row === 'field') go.field = true; else go.house = p.row;
+  state.pick = null;
+  renderPickBar();
+  openAdd(go);
+});
 $('#cal-scroll').addEventListener('click', (e) => {
-  const open = e.target.closest('[data-open]');
-  if (open) { showCalDetail(open.dataset.open); return; }
-  const freeField = e.target.closest('[data-free-field]');
-  if (freeField) { openAdd({ field: true, checkin: freeField.dataset.day, checkout: addDays(freeField.dataset.day, 1) }); return; }
-  const free = e.target.closest('[data-free]');
-  if (free) openAdd({ house: free.dataset.free, checkin: free.dataset.day, checkout: addDays(free.dataset.day, 1) });
+  const cell = e.target.closest('[data-row]');
+  if (!cell) return;
+  if (pickTap(cell.dataset.row, cell.dataset.day, !cell.dataset.open)) return;
+  showCalDetail(cell.dataset.open);
 });
 $('#cal-detail').addEventListener('click', (e) => {
   if (e.target.closest('[data-close-detail]')) showCalDetail('', false);
