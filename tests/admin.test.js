@@ -162,7 +162,7 @@ function webBooking(houses, checkin, checkout, extra = {}) {
 test('เข้าหลังบ้านด้วย PIN ได้ · PIN ผิดเข้าไม่ได้', async () => {
   eq(call({ admin: 'login', pin: '000000' }).error, 'bad_pin', 'PIN ผิด');
   page = await openAdmin();
-  expect(await page.locator('#v-add').isVisible(), 'เปิดมาต้องเห็นหน้าเพิ่มการจองก่อน (ภูมิขอ 2 ธ.ค.)');
+  expect(await page.locator('#v-calendar').isVisible(), 'เปิดมาต้องเห็นหน้าปฏิทินก่อน (ภูมิขอ 8 ธ.ค.)');
   expect((await page.locator('.tabs [data-tab]').first().getAttribute('data-tab')) === 'add', 'ปุ่มเพิ่มการจองต้องอยู่แรกสุด');
   expect(await page.locator('a[href="admin-help.html"]').count() === 0, 'ไม่มีลิงก์หน้าวิธีใช้แล้ว');
   expect(await page.locator('#extra-pick').count() === 0, 'ไม่มีรายการราคาให้เลือก แอดมินพิมพ์เอง');

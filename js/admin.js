@@ -91,7 +91,7 @@ const store = {
 
 // ---------- สถานะของหน้า ----------
 const state = {
-  token: '', data: null, tab: 'add', loading: false, loadedAt: 0,
+  token: '', data: null, tab: 'calendar', loading: false, loadedAt: 0,
   today: bangkokToday(), focus: '', addHouses: new Set(), blockHouses: new Set(),
   pick: null, // ช่วงวันที่เลือกในปฏิทิน
   editId: '', // กำลังแก้การจองรหัสนี้ในฟอร์ม (ว่าง = เพิ่มการจองใหม่)
