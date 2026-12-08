@@ -170,6 +170,33 @@ $('#login-form').addEventListener('submit', async (e) => {
 });
 $('#logout').addEventListener('click', () => logout('ออกจากระบบแล้ว'));
 
+// ปุ่มโหมดสว่าง/มืด (ภูมิขอ 8 ธ.ค. 2569) · จำค่าในเครื่อง ใช้ค่าเดียวกับหน้าเว็บลูกค้า (lagoon-theme)
+// ยังไม่เคยกด = ตามการตั้งค่าเครื่อง
+const THEME_KEY = 'lagoon-theme';
+const darkMq = window.matchMedia ? window.matchMedia('(prefers-color-scheme: dark)') : null;
+const isDark = () => {
+  const t = document.documentElement.getAttribute('data-theme');
+  return t ? t === 'dark' : !!(darkMq && darkMq.matches);
+};
+function syncTheme() {
+  const dark = isDark();
+  $('#theme-btn').textContent = dark ? '☀️ โหมดสว่าง' : '🌙 โหมดมืด';
+  $('#theme-btn').setAttribute('aria-label', dark ? 'เปลี่ยนเป็นโหมดสว่าง' : 'เปลี่ยนเป็นโหมดมืด');
+  const meta = document.querySelector('meta[name="theme-color"]');
+  if (meta) meta.setAttribute('content', dark ? '#10130f' : '#1f3b2c');
+}
+$('#theme-btn').addEventListener('click', () => {
+  const next = isDark() ? 'light' : 'dark';
+  const sys = darkMq && darkMq.matches ? 'dark' : 'light';
+  // ตรงกับเครื่องอยู่แล้ว = ไม่ต้องจำ (เปลี่ยนเครื่องทีหลังจะตามได้)
+  if (next === sys) document.documentElement.removeAttribute('data-theme');
+  else document.documentElement.setAttribute('data-theme', next);
+  try { next === sys ? localStorage.removeItem(THEME_KEY) : localStorage.setItem(THEME_KEY, next); } catch (e) { /* ไม่เป็นไร */ }
+  syncTheme();
+});
+if (darkMq && darkMq.addEventListener) darkMq.addEventListener('change', syncTheme);
+syncTheme();
+
 // ชื่อแอดมินบนหัวหน้า (ไม่มีปุ่มเปลี่ยนชื่อแล้ว) (เครื่องที่เคยเข้าไว้ก่อนมีช่องชื่อ จะขึ้นฟอร์มให้ใส่ก่อน)
 function showName() {
   const n = myName.get();

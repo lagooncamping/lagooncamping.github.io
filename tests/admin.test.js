@@ -474,6 +474,21 @@ test('ปฏิทิน: แตะวันเข้า แล้วแตะ�
   eq([await page.inputValue('#add-form [name=checkin]'), await page.inputValue('#add-form [name=checkout]')], ['2026-11-24', '2026-11-25'], 'วันเหมาลาน 1 คืน');
 });
 
+test('ปุ่มโหมดสว่าง/มืด: กดสลับได้ · จำค่าไว้หลังโหลดหน้าใหม่', async () => {
+  const theme = () => page.evaluate(() => document.documentElement.getAttribute('data-theme'));
+  const start = await page.innerText('#theme-btn');
+  await page.click('#theme-btn');
+  const after = await page.innerText('#theme-btn');
+  expect(start !== after, 'ข้อความปุ่มต้องเปลี่ยน');
+  const t = await theme();
+  expect(t === 'dark' || t === 'light', 'ต้องตั้ง data-theme: ' + t);
+  await page.reload();
+  await page.waitForSelector('#app:not([hidden])');
+  eq(await theme(), t, 'จำค่าไว้');
+  await page.click('#theme-btn');
+  eq(await theme(), null, 'กดกลับ = ตามเครื่อง');
+});
+
 test('หน้าแอดมินไม่มี error ใน console', async () => {
   eq(page.errors, [], 'error');
 });

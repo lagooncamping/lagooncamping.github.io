@@ -14,8 +14,10 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anuphan:wght@400;500;600&family=Kanit:wght@500;600&display=swap">
+  <!-- โหมดสว่าง/มืดที่เลือกไว้ (ตั้งก่อนหน้าโชว์ จะได้ไม่กะพริบ · ปุ่มอยู่บนหัวหน้า) -->
+  <script>try{var t=localStorage.getItem("lagoon-theme");if(t==="light"||t==="dark")document.documentElement.setAttribute("data-theme",t)}catch(e){}</script>
   <link rel="stylesheet" href="css/style.css?v=20261116a">
-  <link rel="stylesheet" href="css/admin.css?v=20261208a">
+  <link rel="stylesheet" href="css/admin.css?v=20261208b">
 </head>
 <body class="admin">
 
@@ -50,6 +52,7 @@
       </div>
       <div class="top-row">
         <span class="me">👤 แอดมิน: <b id="me-name">-</b></span>
+        <button type="button" class="small theme-btn" id="theme-btn">🌙 โหมดมืด</button>
       </div>
       <!-- ฟอร์มนี้ขึ้นเองเฉพาะเครื่องที่ยังไม่มีชื่อ (เอาปุ่มเปลี่ยนชื่อออกแล้ว ภูมิขอ 8 ธ.ค. 2569 · อยากเปลี่ยนชื่อ = ออกจากระบบแล้วเข้าใหม่) -->
       <form id="name-form" class="name-form" novalidate hidden>
@@ -216,6 +219,6 @@
 
   <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
 
-  <script src="js/admin.js?v=20261208a"></script>
+  <script src="js/admin.js?v=20261208b"></script>
 </body>
 </html>
